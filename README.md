@@ -62,13 +62,26 @@ Quando a faixa acaba, o servidor manda a próxima para todos ao mesmo tempo.
 ### 🖥️ Web e app para PC
 O app de PC é uma casca leve em **Tauri 2**, que usa o WebView do próprio Windows em vez de embutir um navegador, e abre o seu servidor numa janela nativa. Publicou front novo no servidor, o app já está atualizado, sem reinstalar. A tela de abertura confere se o servidor está no ar e permite trocar o endereço.
 
+- **Ícone na bandeja**: fechar a janela deixa o app na bandeja, e a rádio continua tocando. Pelo menu do ícone dá para abrir, ouvir/parar, votar para pular e sair.
+- **Atalhos globais**, que funcionam com o app em segundo plano:
+
+  | Atalho | Ação |
+  |---|---|
+  | `Ctrl+Alt+P` | Ouvir / parar |
+  | `Ctrl+Alt+→` | Votar para pular |
+  | `Ctrl+Alt+R` | Abrir a janela |
+
+  Se outro programa já usa algum desses atalhos, o app abre normalmente, só sem aquele atalho.
+- Abrir o app de novo só traz a janela que já está aberta.
+
+**Teclas de mídia** (play/pause e próxima) e o painel de mídia do sistema, com capa e nome da música, funcionam no app e no navegador quando a rádio toca na própria página (modo "Neste navegador"). No modo "Meu app do Spotify", as teclas continuam controlando o Spotify.
+
 ### 🔒 Tokens protegidos
 Os tokens do Spotify de cada pessoa ficam no banco **criptografados com AES-256-GCM**. Só o servidor guarda a chave, e o banco não é acessível pelo navegador (RLS sem policies).
 
 ![Tela de login](docs/screenshots/login.jpg)
 
 ### 🗺️ Em breve
-- Atalhos de mídia e ícone na bandeja no app de PC.
 - Rodar várias instâncias do servidor (Redis ou lock no banco).
 
 ---
