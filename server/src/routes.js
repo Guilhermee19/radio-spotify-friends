@@ -2,8 +2,9 @@ import crypto from 'node:crypto';
 import express from 'express';
 import { requireAuth, publicUser } from './auth.js';
 import { store } from './store/index.js';
-import { getAccessToken, getDevices } from './spotify.js';
+import { getAccessToken, getDevices, likedStatus, setLiked, isMissingScope } from './spotify.js';
 import { getRadio } from './radio/manager.js';
+import { forgetLiked } from './radio/engine.js';
 
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 function roomCode() {
@@ -45,6 +46,30 @@ export function apiRouter() {
   r.get('/me/devices', wrap(async (req, res) => {
     res.json(await getDevices(req.userId));
   }));
+
+  // ---------- salvar nas minhas curtidas ----------
+  const TRACK_ID = /^[A-Za-z0-9]{1,40}$/;
+
+  r.get('/me/liked', wrap(async (req, res) => {
+    const ids = String(req.query.ids || '').split(',').filter((id) => TRACK_ID.test(id)).slice(0, 50);
+    if (!ids.length) return res.json({});
+    res.json(await likedStatus(req.userId, ids));
+  }));
+
+  r.put('/me/liked/:id', wrap(async (req, res) => saveLiked(req, res, true)));
+  r.delete('/me/liked/:id', wrap(async (req, res) => saveLiked(req, res, false)));
+
+  async function saveLiked(req, res, liked) {
+    if (!TRACK_ID.test(req.params.id)) return res.status(400).json({ error: 'invalid_track' });
+    try {
+      await setLiked(req.userId, req.params.id, liked);
+    } catch (e) {
+      if (isMissingScope(e)) return res.status(403).json({ error: 'reauth_required' });
+      throw e;
+    }
+    forgetLiked(req.userId); // a próxima leitura das curtidas já inclui a mudança
+    res.json({ id: req.params.id, liked });
+  }
 
   r.get('/rooms', wrap(async (req, res) => {
     const rooms = await store.listRoomsForUser(req.userId);

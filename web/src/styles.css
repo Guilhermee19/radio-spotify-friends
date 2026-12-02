@@ -200,6 +200,19 @@ h2 { font-size: 22px; font-weight: 650; letter-spacing: -0.02em; }
 .now__meta { text-align: center; width: 100%; min-height: 96px; }
 .now__meta h2 { font-size: 26px; text-wrap: balance; }
 .now__meta p { margin-top: 4px; }
+.now__title { display: flex; align-items: center; justify-content: center; gap: 6px; }
+
+/* ---------- salvar nas minhas curtidas ---------- */
+.like-btn { position: relative; flex: none; display: grid; place-items: center; border-radius: 50%; color: var(--muted); transition: color .2s ease, background .2s ease; }
+.like-btn:hover { color: var(--text); background: rgba(255,255,255,.06); }
+.like-btn:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.like-btn.is-liked { color: var(--green); }
+.like-btn:disabled { cursor: progress; }
+.like-btn__icon { display: grid; place-items: center; }
+.like-btn.is-liked .like-btn__icon { filter: drop-shadow(0 0 10px rgba(30,215,96,.45)); }
+.like-btn__burst { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.like-btn__burst i { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: var(--green); }
+@media (prefers-reduced-motion: reduce) { .like-btn__burst { display: none; } }
 .liked-by { display: inline-flex; align-items: center; gap: 10px; margin-top: 12px !important; padding: 6px 14px 6px 8px; border-radius: 99px; background: var(--glass-hi); border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
 .now__controls { display: flex; align-items: center; gap: 16px; }
 .vote-btn { display: inline-flex; align-items: center; gap: 8px; height: 52px; padding: 0 18px; border-radius: 999px; background: var(--glass-hi); border: 1px solid var(--line); font-weight: 650; font-size: 14px; transition: background .25s, border-color .25s, color .25s; }
@@ -286,6 +299,7 @@ h2 { font-size: 22px; font-weight: 650; letter-spacing: -0.02em; }
 
 /* ============ player bar ============ */
 .player-bar { grid-column: 1 / -1; border-radius: var(--r-lg); display: grid; grid-template-columns: 1fr minmax(280px, 1.3fr) 1fr; align-items: center; gap: 20px; padding: 10px 16px 10px 10px; }
+.player-bar__left { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .player-bar__track { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .player-bar__meta { min-width: 0; flex: 0 1 auto; overflow: hidden; }
 .player-bar__meta > span { display: flex; flex-direction: column; min-width: 0; }
@@ -318,9 +332,12 @@ h2 { font-size: 22px; font-weight: 650; letter-spacing: -0.02em; }
 .modal__close { position: absolute; top: 16px; right: 16px; }
 .modal .btn { margin-top: 8px; }
 .toasts { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); z-index: 100; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; }
-.toast { pointer-events: auto; max-width: min(460px, 90vw); padding: 12px 18px; border-radius: 16px; font-size: 14px; font-weight: 500; background: rgba(36, 36, 44, 0.85); border: 1px solid var(--line-strong); backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px); box-shadow: 0 20px 50px -20px rgba(0,0,0,.8); }
+.toast { pointer-events: auto; display: flex; align-items: center; gap: 14px; max-width: min(460px, 90vw); padding: 12px 18px; border-radius: 16px; font-size: 14px; font-weight: 500; background: rgba(36, 36, 44, 0.85); border: 1px solid var(--line-strong); backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px); box-shadow: 0 20px 50px -20px rgba(0,0,0,.8); }
 .toast--error { border-color: rgba(255,107,107,.4); }
 .toast--success { border-color: rgba(30,215,96,.4); }
+.toast__action { flex: none; padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 700; color: #000; background: var(--green); transition: transform .15s ease, filter .15s ease; }
+.toast__action:hover { filter: brightness(1.1); }
+.toast__action:active { transform: scale(.96); }
 
 /* ============ responsive ============ */
 @media (max-width: 1100px) {

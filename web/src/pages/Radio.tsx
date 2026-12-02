@@ -4,6 +4,7 @@ import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
 import { Check, Heart, Link2, Loader2, MessageCircle, Users, type LucideIcon } from 'lucide-react';
 import { FloatingReactions, ReactionBar, SkipButton } from '../components/Reactions';
 import { Chat, UnreadBadge, useUnread } from '../components/Chat';
+import { LikeButton } from '../components/LikeButton';
 
 type Tab = 'queue' | 'people' | 'chat';
 const TABS: { id: Tab; label: string; icon?: LucideIcon }[] = [
@@ -137,7 +138,10 @@ function Station({ state, me }: { state: RadioState; me: User }) {
             >
               {cur ? (
                 <>
-                  <h2>{cur.name}</h2>
+                  <div className="now__title">
+                    <h2>{cur.name}</h2>
+                    <LikeButton trackId={cur.id} size={24} />
+                  </div>
                   <p className="muted">{cur.artists}</p>
                   {likers.length > 0 && (
                     <p className="liked-by">

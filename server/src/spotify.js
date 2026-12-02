@@ -126,3 +126,18 @@ export function pause(userId, deviceId) {
 export function getDevices(userId) {
   return api(userId, '/me/player/devices').then((d) => d.devices);
 }
+
+/** Quais destes ids estão nas curtidas do usuário. Devolve { id: boolean }. */
+export async function likedStatus(userId, ids) {
+  const flags = await api(userId, '/me/tracks/contains', { query: { ids: ids.join(',') } });
+  return Object.fromEntries(ids.map((id, i) => [id, Boolean(flags[i])]));
+}
+
+export function setLiked(userId, id, liked) {
+  return api(userId, '/me/tracks', { method: liked ? 'PUT' : 'DELETE', query: { ids: id } });
+}
+
+/** Login antigo, feito antes de o app pedir esta permissão: precisa reconectar. */
+export function isMissingScope(e) {
+  return e instanceof SpotifyError && e.status === 403 && /scope/i.test(e.message || '');
+}
