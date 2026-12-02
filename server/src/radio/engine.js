@@ -2,9 +2,12 @@ import { Mixer } from './mixer.js';
 import { store } from '../store/index.js';
 import { getLikedTracks, play } from '../spotify.js';
 import { publicUser } from '../auth.js';
+import { fastForward, loadRadioState, saveRadioState } from './persistence.js';
 
 const LIKED_TTL = 6 * 60 * 60_000;
 const QUEUE_SIZE = 20;
+const REACTIONS = ['🔥', '❤️', '😂', '🕺', '👏', '🤯'];
+const REACTION_COOLDOWN_MS = 500;
 const likedCache = new Map(); // userId -> { tracks, fetchedAt }
 
 async function likedFor(userId, force = false) {
@@ -32,8 +35,10 @@ export class Radio {
     this.history = [];
     this.current = null; // track + startedAt
     this.timer = null;
-    this.listeners = new Map(); // socketId -> { socket, userId, mode, deviceId }
+    this.listeners = new Map(); // socketId -> { socket, userId, mode, deviceId, lastReactAt }
+    this.skipVotes = new Set(); // userIds que votaram para pular a faixa atual
     this.loading = null;
+    this.restored = false;
   }
 
   async load({ force = false } = {}) {
@@ -45,10 +50,21 @@ export class Radio {
       await Promise.all(users.map(async (u) => liked.set(u.id, await likedFor(u.id, force))));
       this.mixer = new Mixer(liked);
       this.members = users.map((u) => ({ ...publicUser(u), likedCount: liked.get(u.id)?.length || 0 }));
-      this.queue = [];
+
+      // Na primeira carga, retoma o estado salvo (fila incluída). Nas seguintes
+      // (membro novo, refresh de 6h), refaz a fila para a mistura nova valer já.
+      if (!this.restored) {
+        this.restored = true;
+        await this.restore();
+      } else {
+        this.queue = [];
+      }
       this.fillQueue();
       if (!this.current) this.advance();
-      else this.broadcast();
+      else {
+        this.persist();
+        this.broadcast();
+      }
     })().finally(() => {
       this.loading = null;
     });
@@ -66,8 +82,32 @@ export class Radio {
     }
   }
 
+  async restore() {
+    const saved = await loadRadioState(this.room.id);
+    if (!saved) return;
+    const { current, queue, history } = fastForward(saved);
+    this.queue = queue;
+    this.history = history;
+    if (current) {
+      this.current = current;
+      this.scheduleNext();
+      console.log(`[radio ${this.room.code}] retomada em "${current.name}"`);
+    }
+  }
+
+  scheduleNext() {
+    clearTimeout(this.timer);
+    const remaining = this.current.startedAt + this.current.durationMs - Date.now();
+    this.timer = setTimeout(() => this.advance(), Math.max(0, remaining) + 400);
+  }
+
+  persist() {
+    saveRadioState(this.room.id, { current: this.current, queue: this.queue, history: this.history });
+  }
+
   advance() {
     clearTimeout(this.timer);
+    this.skipVotes.clear();
     if (this.current) this.history.push(this.current.id);
     if (this.history.length > 200) this.history = this.history.slice(-100);
 
@@ -77,9 +117,10 @@ export class Radio {
     this.current = next ? { ...next, startedAt: Date.now() } : null;
 
     if (this.current) {
-      this.timer = setTimeout(() => this.advance(), this.current.durationMs + 400);
+      this.scheduleNext();
       this.syncAll();
     }
+    this.persist();
     this.broadcast();
   }
 
@@ -90,17 +131,20 @@ export class Radio {
   // ---------- ouvintes ----------
 
   addListener(socket, userId) {
-    this.listeners.set(socket.id, { socket, userId, mode: 'off', deviceId: null });
+    this.listeners.set(socket.id, { socket, userId, mode: 'off', deviceId: null, lastReactAt: 0 });
     socket.join(this.channel);
     socket.emit('radio:state', this.snapshot());
     this.broadcast();
   }
 
   removeListener(socket) {
-    if (this.listeners.delete(socket.id)) {
-      socket.leave(this.channel);
-      this.broadcast();
-    }
+    const l = this.listeners.get(socket.id);
+    if (!l) return;
+    this.listeners.delete(socket.id);
+    socket.leave(this.channel);
+    // Quem saiu da rádio deixa de contar na votação (o quórum também cai).
+    if (!this.onlineUserIds().has(l.userId)) this.skipVotes.delete(l.userId);
+    if (!this.checkSkipVotes()) this.broadcast();
   }
 
   setMode(socket, { mode, deviceId }) {
@@ -132,10 +176,47 @@ export class Radio {
     if (l) this.syncListener(l);
   }
 
-  skip(userId) {
-    if (userId !== this.room.owner_id) return false;
+  onlineUserIds() {
+    return new Set([...this.listeners.values()].map((l) => l.userId));
+  }
+
+  /** Maioria simples de quem está na rádio agora: 1→1, 2→2, 3→2, 4→3. */
+  skipsNeeded() {
+    return Math.floor(this.onlineUserIds().size / 2) + 1;
+  }
+
+  checkSkipVotes() {
+    if (!this.current || !this.skipVotes.size || this.skipVotes.size < this.skipsNeeded()) return false;
     this.advance();
     return true;
+  }
+
+  /** Dono pula na hora; os outros votam (votar de novo retira o voto). */
+  voteSkip(userId) {
+    if (!this.current) return { skipped: false };
+    if (userId === this.room.owner_id) {
+      this.advance();
+      return { skipped: true };
+    }
+    if (this.skipVotes.has(userId)) this.skipVotes.delete(userId);
+    else this.skipVotes.add(userId);
+    const skipped = this.checkSkipVotes();
+    if (!skipped) this.broadcast();
+    return { skipped, voted: this.skipVotes.has(userId) };
+  }
+
+  react(socket, emoji) {
+    const l = this.listeners.get(socket.id);
+    if (!l || !REACTIONS.includes(emoji)) return;
+    const now = Date.now();
+    if (now - l.lastReactAt < REACTION_COOLDOWN_MS) return;
+    l.lastReactAt = now;
+    this.io.to(this.channel).emit('radio:reaction', {
+      id: `${now}-${socket.id}`,
+      userId: l.userId,
+      emoji,
+      trackId: this.current?.id || null,
+    });
   }
 
   // ---------- estado ----------
@@ -152,6 +233,8 @@ export class Radio {
       queue: this.queue.slice(0, 15),
       members: this.members.map((m) => ({ ...m, online: listening.has(m.id), mode: listening.get(m.id) || null })),
       stats: { tracks: this.mixer.size, common: this.mixer.commonCount },
+      skip: { votes: [...this.skipVotes], needed: this.skipsNeeded() },
+      reactions: REACTIONS,
       loading: Boolean(this.loading),
       serverTime: Date.now(),
     };

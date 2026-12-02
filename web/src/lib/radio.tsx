@@ -3,7 +3,10 @@ import { api } from './api';
 import { getSocket } from './socket';
 import { loadSpotifySdk, type SpotifyPlayer } from './spotify-sdk';
 import { useToast } from './toast';
-import type { PlayMode, RadioState } from './types';
+import type { PlayMode, RadioState, Reaction } from './types';
+
+const REACTION_TTL_MS = 2600;
+const MAX_REACTIONS_ON_SCREEN = 24;
 
 type Status = 'idle' | 'connecting' | 'live';
 
@@ -22,6 +25,8 @@ type RadioCtx = {
   volume: number;
   setVolume: (v: number) => void;
   skip: () => void;
+  react: (emoji: string) => void;
+  reactions: Reaction[];
 };
 
 const Ctx = createContext<RadioCtx | null>(null);
@@ -41,6 +46,7 @@ export function RadioProvider({ children }: { children: ReactNode }) {
   const [mode, setMode] = useState<PlayMode>('off');
   const [status, setStatus] = useState<Status>('idle');
   const [volume, setVolumeState] = useState(() => Number(localStorage.getItem('rf_volume') ?? 0.8));
+  const [reactions, setReactions] = useState<Reaction[]>([]);
   const [preferred, setPreferred] = useState<Exclude<PlayMode, 'off'>>(
     () => (localStorage.getItem('rf_mode') as 'browser' | 'connect') || 'browser',
   );
@@ -78,12 +84,18 @@ export function RadioProvider({ children }: { children: ReactNode }) {
         if (m !== 'off') socket.emit('player:mode', { mode: m, deviceId });
       });
     };
+    const onReaction = (r: Reaction) => {
+      setReactions((list) => [...list.slice(-(MAX_REACTIONS_ON_SCREEN - 1)), r]);
+      setTimeout(() => setReactions((list) => list.filter((x) => x.id !== r.id)), REACTION_TTL_MS);
+    };
     socket.on('radio:state', onState);
+    socket.on('radio:reaction', onReaction);
     socket.on('player:synced', onSynced);
     socket.on('player:error', onError);
     socket.on('connect', rejoin);
     return () => {
       socket.off('radio:state', onState);
+      socket.off('radio:reaction', onReaction);
       socket.off('player:synced', onSynced);
       socket.off('player:error', onError);
       socket.off('connect', rejoin);
@@ -96,6 +108,7 @@ export function RadioProvider({ children }: { children: ReactNode }) {
       codeRef.current = next;
       setCode(next);
       setState(null);
+      setReactions([]);
       setJoinError(null);
       socket.emit('radio:join', { code: next }, (r: { error?: string }) => {
         if (r?.error) setJoinError(r.error);
@@ -190,13 +203,14 @@ export function RadioProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const skip = useCallback(() => socket.emit('radio:skip'), [socket]);
+  const react = useCallback((emoji: string) => socket.emit('radio:react', { emoji }), [socket]);
   const serverNow = useCallback(() => Date.now() + offset.current, []);
 
   useEffect(() => () => disconnectBrowser(), []);
 
   return (
     <Ctx.Provider
-      value={{ code, state, joinError, tune, leave, serverNow, mode, status, preferred, listen, stop, volume, setVolume, skip }}
+      value={{ code, state, joinError, tune, leave, serverNow, mode, status, preferred, listen, stop, volume, setVolume, skip, react, reactions }}
     >
       {children}
     </Ctx.Provider>

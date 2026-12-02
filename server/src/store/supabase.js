@@ -47,4 +47,11 @@ export const supabaseStore = {
     const rows = check(await sb.from('room_members').select('user_id').eq('room_id', roomId));
     return rows.map((r) => r.user_id);
   },
+  async getRadioState(roomId) {
+    const row = check(await sb.from('radio_state').select('state').eq('room_id', roomId).maybeSingle());
+    return row?.state || null;
+  },
+  async saveRadioState(roomId, state) {
+    check(await sb.from('radio_state').upsert({ room_id: roomId, state, updated_at: new Date().toISOString() }));
+  },
 };

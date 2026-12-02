@@ -19,6 +19,8 @@ export type RadioState = {
   queue: Track[];
   members: Member[];
   stats: { tracks: number; common: number };
+  skip: { votes: string[]; needed: number };
+  reactions: string[];
   loading: boolean;
   serverTime: number;
 };
@@ -32,6 +34,8 @@ export type RoomSummary = {
   online: number;
   isMember?: boolean;
 };
+
+export type Reaction = { id: string; userId: string; emoji: string; trackId: string | null };
 
 export type PlayMode = 'off' | 'browser' | 'connect';
 
