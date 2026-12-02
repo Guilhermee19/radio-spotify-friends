@@ -1,0 +1,238 @@
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { api } from './api';
+import { getSocket } from './socket';
+import { loadSpotifySdk, type SpotifyPlayer } from './spotify-sdk';
+import { useToast } from './toast';
+import type { PlayMode, RadioState } from './types';
+
+type Status = 'idle' | 'connecting' | 'live';
+
+type RadioCtx = {
+  code: string | null;
+  state: RadioState | null;
+  joinError: string | null;
+  tune: (code: string) => void;
+  leave: () => void;
+  serverNow: () => number;
+  mode: PlayMode;
+  status: Status;
+  preferred: Exclude<PlayMode, 'off'>;
+  listen: (prefer?: Exclude<PlayMode, 'off'>, deviceId?: string | null) => Promise<void>;
+  stop: () => void;
+  volume: number;
+  setVolume: (v: number) => void;
+  skip: () => void;
+};
+
+const Ctx = createContext<RadioCtx | null>(null);
+
+const ERRORS: Record<string, string> = {
+  NO_ACTIVE_DEVICE: 'Abra o Spotify em algum aparelho (PC ou celular) e tente de novo.',
+  PREMIUM_REQUIRED: 'Tocar sincronizado exige Spotify Premium. Você ainda pode acompanhar a rádio por aqui.',
+  UNKNOWN: 'Não consegui tocar no Spotify agora. Tente sincronizar de novo.',
+};
+
+export function RadioProvider({ children }: { children: ReactNode }) {
+  const toast = useToast();
+  const socket = getSocket();
+  const [code, setCode] = useState<string | null>(null);
+  const [state, setState] = useState<RadioState | null>(null);
+  const [joinError, setJoinError] = useState<string | null>(null);
+  const [mode, setMode] = useState<PlayMode>('off');
+  const [status, setStatus] = useState<Status>('idle');
+  const [volume, setVolumeState] = useState(() => Number(localStorage.getItem('rf_volume') ?? 0.8));
+  const [preferred, setPreferred] = useState<Exclude<PlayMode, 'off'>>(
+    () => (localStorage.getItem('rf_mode') as 'browser' | 'connect') || 'browser',
+  );
+
+  const offset = useRef(0);
+  const player = useRef<SpotifyPlayer | null>(null);
+  const modeRef = useRef<{ mode: PlayMode; deviceId: string | null }>({ mode: 'off', deviceId: null });
+  const codeRef = useRef<string | null>(null);
+
+  const emitMode = useCallback(
+    (m: PlayMode, deviceId: string | null = null) => {
+      modeRef.current = { mode: m, deviceId };
+      setMode(m);
+      setStatus(m === 'off' ? 'idle' : 'connecting');
+      socket.emit('player:mode', { mode: m, deviceId });
+    },
+    [socket],
+  );
+
+  // ---------- estado da rádio ----------
+  useEffect(() => {
+    const onState = (s: RadioState) => {
+      offset.current = s.serverTime - Date.now();
+      if (s.room.code === codeRef.current) setState(s);
+    };
+    const onSynced = () => setStatus('live');
+    const onError = (e: { reason: string }) => {
+      setStatus('idle');
+      toast(ERRORS[e.reason] || ERRORS.UNKNOWN, 'error');
+    };
+    const rejoin = () => {
+      if (!codeRef.current) return;
+      socket.emit('radio:join', { code: codeRef.current }, () => {
+        const { mode: m, deviceId } = modeRef.current;
+        if (m !== 'off') socket.emit('player:mode', { mode: m, deviceId });
+      });
+    };
+    socket.on('radio:state', onState);
+    socket.on('player:synced', onSynced);
+    socket.on('player:error', onError);
+    socket.on('connect', rejoin);
+    return () => {
+      socket.off('radio:state', onState);
+      socket.off('player:synced', onSynced);
+      socket.off('player:error', onError);
+      socket.off('connect', rejoin);
+    };
+  }, [socket, toast]);
+
+  const tune = useCallback(
+    (next: string) => {
+      if (codeRef.current === next) return;
+      codeRef.current = next;
+      setCode(next);
+      setState(null);
+      setJoinError(null);
+      socket.emit('radio:join', { code: next }, (r: { error?: string }) => {
+        if (r?.error) setJoinError(r.error);
+        else if (modeRef.current.mode !== 'off') {
+          socket.emit('player:mode', modeRef.current);
+        }
+      });
+    },
+    [socket],
+  );
+
+  // ---------- playback ----------
+  const disconnectBrowser = () => {
+    player.current?.disconnect();
+    player.current = null;
+  };
+
+  const startBrowser = useCallback(async (): Promise<boolean> => {
+    setStatus('connecting');
+    try {
+      await loadSpotifySdk();
+    } catch {
+      return false;
+    }
+    disconnectBrowser();
+    const p = new window.Spotify!.Player({
+      name: 'Radio Friends',
+      volume,
+      getOAuthToken: (cb: (t: string) => void) => {
+        api<{ accessToken: string }>('/me/token').then((r) => cb(r.accessToken));
+      },
+    });
+    player.current = p;
+
+    const ready = new Promise<string | null>((resolve) => {
+      const timer = setTimeout(() => resolve(null), 10_000);
+      p.addListener('ready', ({ device_id }) => {
+        clearTimeout(timer);
+        resolve(device_id);
+      });
+      p.addListener('initialization_error', () => resolve(null));
+      p.addListener('account_error', () => {
+        toast(ERRORS.PREMIUM_REQUIRED, 'error');
+        resolve(null);
+      });
+      p.addListener('authentication_error', () => resolve(null));
+    });
+
+    await p.activateElement().catch(() => {});
+    await p.connect();
+    const deviceId = await ready;
+    if (!deviceId) {
+      disconnectBrowser();
+      return false;
+    }
+    emitMode('browser', deviceId);
+    return true;
+  }, [emitMode, toast, volume]);
+
+  const listen = useCallback<RadioCtx['listen']>(
+    async (prefer = preferred, deviceId = null) => {
+      setPreferred(prefer);
+      localStorage.setItem('rf_mode', prefer);
+      if (prefer === 'browser') {
+        if (await startBrowser()) return;
+        toast('Este app não toca Spotify direto. Vou tocar no seu app do Spotify.', 'info');
+        setPreferred('connect');
+      }
+      disconnectBrowser();
+      emitMode('connect', deviceId);
+    },
+    [emitMode, preferred, startBrowser, toast],
+  );
+
+  const stop = useCallback(() => {
+    disconnectBrowser();
+    emitMode('off');
+  }, [emitMode]);
+
+  const leave = useCallback(() => {
+    stop();
+    socket.emit('radio:leave');
+    codeRef.current = null;
+    setCode(null);
+    setState(null);
+  }, [socket, stop]);
+
+  const setVolume = useCallback((v: number) => {
+    setVolumeState(v);
+    localStorage.setItem('rf_volume', String(v));
+    player.current?.setVolume(v);
+  }, []);
+
+  const skip = useCallback(() => socket.emit('radio:skip'), [socket]);
+  const serverNow = useCallback(() => Date.now() + offset.current, []);
+
+  useEffect(() => () => disconnectBrowser(), []);
+
+  return (
+    <Ctx.Provider
+      value={{ code, state, joinError, tune, leave, serverNow, mode, status, preferred, listen, stop, volume, setVolume, skip }}
+    >
+      {children}
+    </Ctx.Provider>
+  );
+}
+
+export function useRadio() {
+  const ctx = useContext(Ctx);
+  if (!ctx) throw new Error('useRadio fora do RadioProvider');
+  return ctx;
+}
+
+/** Posição atual da faixa em ms, atualizada a cada frame (só re-renderiza quem usa). */
+export function useProgress() {
+  const { state, serverNow } = useRadio();
+  const [pos, setPos] = useState(0);
+  useEffect(() => {
+    const cur = state?.current;
+    if (!cur) return setPos(0);
+    let raf = 0;
+    let last = -1;
+    const tick = () => {
+      const p = Math.min(cur.durationMs, Math.max(0, serverNow() - cur.startedAt));
+      if (Math.abs(p - last) > 120) {
+        last = p;
+        setPos(p);
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => cancelAnimationFrame(raf);
+  }, [state?.current, serverNow]);
+  return { pos, duration: state?.current?.durationMs || 0 };
+}
+
+export function fmt(ms: number) {
+  const s = Math.floor(ms / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}

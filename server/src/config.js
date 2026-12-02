@@ -1,0 +1,31 @@
+const env = process.env;
+
+export const config = {
+  port: Number(env.PORT || 4000),
+  appUrl: (env.APP_URL || 'http://127.0.0.1:5173').replace(/\/$/, ''),
+  sessionSecret: env.SESSION_SECRET || 'dev-secret-change-me',
+  maxLikedPerUser: Number(env.MAX_LIKED_PER_USER || 500),
+  spotify: {
+    clientId: env.SPOTIFY_CLIENT_ID || '',
+    clientSecret: env.SPOTIFY_CLIENT_SECRET || '',
+    redirectUri: env.SPOTIFY_REDIRECT_URI || 'http://127.0.0.1:4000/auth/callback',
+    scopes: [
+      'user-read-private',
+      'user-read-email',
+      'user-library-read',
+      'streaming',
+      'user-read-playback-state',
+      'user-modify-playback-state',
+    ],
+  },
+  supabase: {
+    url: env.SUPABASE_URL || '',
+    serviceKey: env.SUPABASE_SERVICE_ROLE_KEY || '',
+  },
+};
+
+export function assertSpotifyConfigured() {
+  if (!config.spotify.clientId || !config.spotify.clientSecret) {
+    throw new Error('SPOTIFY_CLIENT_ID / SPOTIFY_CLIENT_SECRET não configurados no server/.env');
+  }
+}

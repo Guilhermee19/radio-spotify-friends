@@ -1,0 +1,38 @@
+import { verifySession } from './auth.js';
+import { store } from './store/index.js';
+import { getRadio } from './radio/manager.js';
+
+export function mountSocket(io) {
+  io.use((socket, next) => {
+    const userId = verifySession(socket.handshake.auth?.token);
+    if (!userId) return next(new Error('unauthorized'));
+    socket.data.userId = userId;
+    next();
+  });
+
+  io.on('connection', (socket) => {
+    let radio = null;
+
+    const leave = () => {
+      radio?.removeListener(socket);
+      radio = null;
+    };
+
+    socket.on('radio:join', async ({ code } = {}, ack) => {
+      leave();
+      const room = code && (await store.getRoomByCode(code));
+      if (!room) return ack?.({ error: 'not_found' });
+      const members = await store.listMemberIds(room.id);
+      if (!members.includes(socket.data.userId)) return ack?.({ error: 'not_member' });
+      radio = getRadio(room);
+      radio.addListener(socket, socket.data.userId);
+      ack?.({ ok: true });
+    });
+
+    socket.on('radio:leave', leave);
+    socket.on('player:mode', (payload = {}) => radio?.setMode(socket, payload));
+    socket.on('player:resync', () => radio?.resync(socket));
+    socket.on('radio:skip', (ack) => ack?.({ ok: radio ? radio.skip(socket.data.userId) : false }));
+    socket.on('disconnect', leave);
+  });
+}

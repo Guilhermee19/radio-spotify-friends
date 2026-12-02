@@ -1,0 +1,249 @@
+import { useEffect, useState } from 'react';
+import { useParams } from 'react-router-dom';
+import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
+import { Check, Heart, Link2, Loader2, SkipForward, Users } from 'lucide-react';
+import { Avatar, AvatarStack, Cover, Equalizer, Logo, likedByNames } from '../components/bits';
+import { ListenButton, Progress } from '../components/PlayerBar';
+import { useRadio } from '../lib/radio';
+import { api, ApiError } from '../lib/api';
+import { useToast } from '../lib/toast';
+import type { Member, RadioState, RoomSummary, Track, User } from '../lib/types';
+
+export function RadioPage({ me, onJoined }: { me: User; onJoined: () => void }) {
+  const { code = '' } = useParams();
+  const { tune, state, code: active } = useRadio();
+  const [room, setRoom] = useState<RoomSummary | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [joining, setJoining] = useState(false);
+
+  useEffect(() => {
+    setRoom(null);
+    setMissing(false);
+    api<RoomSummary>(`/rooms/${code}`)
+      .then((r) => {
+        setRoom(r);
+        if (r.isMember) tune(code);
+      })
+      .catch((e) => e instanceof ApiError && e.status === 404 && setMissing(true));
+  }, [code, tune]);
+
+  const join = async () => {
+    setJoining(true);
+    try {
+      await api(`/rooms/${code}/join`, { method: 'POST' });
+      setRoom((r) => r && { ...r, isMember: true });
+      tune(code);
+      onJoined();
+    } finally {
+      setJoining(false);
+    }
+  };
+
+  if (missing) return <Center>Essa rádio não existe (ou o link está errado).</Center>;
+  if (!room) return <Center><Loader2 className="spin" /></Center>;
+  if (!room.isMember) return <Invite room={room} joining={joining} onJoin={join} />;
+  if (!state || active !== code) return <Center><Loader2 className="spin" /></Center>;
+  return <Station state={state} me={me} />;
+}
+
+function Center({ children }: { children: React.ReactNode }) {
+  return <div className="page center muted">{children}</div>;
+}
+
+function Invite({ room, joining, onJoin }: { room: RoomSummary; joining: boolean; onJoin: () => void }) {
+  return (
+    <div className="page center">
+      <motion.div
+        className="invite glass"
+        initial={{ opacity: 0, scale: 0.96, y: 20 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ type: 'spring', stiffness: 200, damping: 24 }}
+      >
+        <Cover src={room.current?.image} alt="" className="cover--md" />
+        <p className="eyebrow">Você foi convidado para</p>
+        <h1>{room.name}</h1>
+        <AvatarStack users={room.members} max={6} size={32} />
+        <p className="muted">
+          Ao entrar, suas músicas curtidas no Spotify entram na mistura da rádio.
+        </p>
+        <motion.button className="btn btn--primary" onClick={onJoin} disabled={joining} whileTap={{ scale: 0.97 }}>
+          {joining ? <Loader2 size={18} className="spin" /> : <Heart size={18} />}
+          {joining ? 'Lendo suas curtidas…' : 'Entrar e misturar minhas curtidas'}
+        </motion.button>
+      </motion.div>
+    </div>
+  );
+}
+
+function Station({ state, me }: { state: RadioState; me: User }) {
+  const { skip } = useRadio();
+  const toast = useToast();
+  const [tab, setTab] = useState<'queue' | 'people'>('queue');
+  const [copied, setCopied] = useState(false);
+  const cur = state.current;
+  const likers = cur ? likedByNames(cur.likedBy, state.members) : [];
+  const isOwner = state.room.ownerId === me.id;
+
+  const copyInvite = async () => {
+    await navigator.clipboard.writeText(`${location.origin}/r/${state.room.code}`);
+    setCopied(true);
+    toast('Link copiado. Manda pra galera!', 'success');
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <div className="page station">
+      <header className="station__head">
+        <div>
+          <p className="eyebrow live-text">
+            <i className="live-dot" /> Rádio ao vivo
+          </p>
+          <h1>{state.room.name}</h1>
+          <p className="muted small">
+            {state.stats.tracks} músicas na mistura · {state.stats.common} em comum · {state.members.length}{' '}
+            {state.members.length === 1 ? 'pessoa' : 'pessoas'}
+          </p>
+        </div>
+        <motion.button className="btn btn--ghost" onClick={copyInvite} whileTap={{ scale: 0.96 }}>
+          {copied ? <Check size={16} /> : <Link2 size={16} />}
+          Convidar
+        </motion.button>
+      </header>
+
+      <div className="station__body">
+        <section className="now">
+          <div className="now__art">
+            <Cover src={cur?.image} alt={cur?.album || ''} className="cover--xl" />
+            {cur?.image && <div className="now__glow" style={{ backgroundImage: `url(${cur.image})` }} />}
+          </div>
+
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={cur?.id || 'empty'}
+              className="now__meta"
+              initial={{ opacity: 0, y: 12, filter: 'blur(6px)' }}
+              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+              exit={{ opacity: 0, y: -8, filter: 'blur(6px)' }}
+              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+            >
+              {cur ? (
+                <>
+                  <h2>{cur.name}</h2>
+                  <p className="muted">{cur.artists}</p>
+                  {likers.length > 0 && (
+                    <p className="liked-by">
+                      <AvatarStack users={likers} size={20} />
+                      {likers.length > 1 ? 'Curtida em comum por ' : 'Curtida de '}
+                      {likers.map((l) => l.name.split(' ')[0]).join(', ')}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <>
+                  <h2>{state.loading ? 'Misturando as curtidas…' : 'Rádio em silêncio'}</h2>
+                  <p className="muted">
+                    {state.loading ? 'Lendo as músicas de todo mundo.' : 'Ninguém aqui tem músicas curtidas ainda.'}
+                  </p>
+                </>
+              )}
+            </motion.div>
+          </AnimatePresence>
+
+          <Progress />
+
+          <div className="now__controls">
+            <ListenButton big />
+            {isOwner && (
+              <motion.button className="icon-btn icon-btn--lg" onClick={skip} whileTap={{ scale: 0.9 }} aria-label="Pular música">
+                <SkipForward size={20} />
+              </motion.button>
+            )}
+          </div>
+          {!me.premium && (
+            <p className="hint">Sua conta não é Premium: dá para acompanhar a rádio, mas o Spotify só deixa tocar sincronizado no Premium.</p>
+          )}
+        </section>
+
+        <section className="side glass">
+          <LayoutGroup>
+            <div className="tabs" role="tablist">
+              {(['queue', 'people'] as const).map((t) => (
+                <button key={t} role="tab" aria-selected={tab === t} className="tab" onClick={() => setTab(t)}>
+                  {tab === t && <motion.span layoutId="tab-pill" className="tab__pill" transition={{ type: 'spring', stiffness: 500, damping: 36 }} />}
+                  <span className="tab__label">
+                    {t === 'queue' ? 'A seguir' : (
+                      <>
+                        <Users size={14} /> Galera
+                      </>
+                    )}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </LayoutGroup>
+
+          <div className="side__scroll">
+            {tab === 'queue' ? <Queue queue={state.queue} members={state.members} /> : <People members={state.members} ownerId={state.room.ownerId} />}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function Queue({ queue, members }: { queue: Track[]; members: Member[] }) {
+  if (!queue.length) return <p className="muted small pad">A fila aparece aqui assim que a mistura ficar pronta.</p>;
+  return (
+    <ul className="queue">
+      <AnimatePresence initial={false}>
+        {queue.map((t, i) => {
+          const likers = likedByNames(t.likedBy, members);
+          return (
+            <motion.li
+              key={t.id}
+              layout
+              initial={{ opacity: 0, x: 16 }}
+              animate={{ opacity: 1, x: 0, transition: { delay: Math.min(i, 8) * 0.025 } }}
+              exit={{ opacity: 0, x: -16, height: 0, marginBottom: 0 }}
+              transition={{ type: 'spring', stiffness: 380, damping: 34 }}
+              className="queue__item"
+            >
+              {t.image ? <img src={t.image} alt="" loading="lazy" /> : <span className="queue__ph"><Logo size={16} /></span>}
+              <span className="queue__text">
+                <strong className="truncate">{t.name}</strong>
+                <small className="truncate">{t.artists}</small>
+              </span>
+              {likers.length > 1 && <span className="badge">em comum</span>}
+              <AvatarStack users={likers} max={2} size={20} />
+            </motion.li>
+          );
+        })}
+      </AnimatePresence>
+    </ul>
+  );
+}
+
+function People({ members, ownerId }: { members: Member[]; ownerId: string }) {
+  const sorted = [...members].sort((a, b) => Number(b.online) - Number(a.online));
+  return (
+    <ul className="people">
+      {sorted.map((m) => (
+        <motion.li key={m.id} layout className="people__item">
+          <span className="people__avatar">
+            <Avatar user={m} size={38} ring={m.online} />
+            {m.online && <i className="presence" />}
+          </span>
+          <span className="people__text">
+            <strong>
+              {m.name} {m.id === ownerId && <span className="badge badge--muted">dono</span>}
+            </strong>
+            <small>
+              {m.likedCount} curtidas{m.online ? (m.mode && m.mode !== 'off' ? ' · ouvindo agora' : ' · na rádio') : ''}
+            </small>
+          </span>
+          {m.online && m.mode && m.mode !== 'off' && <Equalizer />}
+        </motion.li>
+      ))}
+    </ul>
+  );
+}

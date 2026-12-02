@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Radio Friends</title>
+    <!-- Tela de abertura do app desktop: confere se o servidor está no ar e abre a rádio nele. -->
+    <style>
+      :root { color-scheme: dark; font-family: 'SF Pro Display', -apple-system, 'Segoe UI Variable Display', 'Segoe UI', sans-serif; }
+      html, body { height: 100%; margin: 0; background: #050507; color: #f5f5f7; overflow: hidden; }
+      body { display: grid; place-items: center; }
+      .orb { position: fixed; border-radius: 50%; filter: blur(100px); opacity: .35; animation: f 20s ease-in-out infinite alternate; }
+      .o1 { width: 60vw; height: 60vw; left: -15vw; top: -20vw; background: #0f7a3a; }
+      .o2 { width: 50vw; height: 50vw; right: -15vw; bottom: -20vw; background: #0b5f86; animation-delay: -10s; }
+      @keyframes f { to { transform: translate(5vw, 4vh); } }
+      .card { position: relative; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 14px; animation: in .8s cubic-bezier(.22,1,.36,1); }
+      @keyframes in { from { opacity: 0; transform: translateY(16px); filter: blur(8px); } }
+      .logo { width: 84px; height: 84px; animation: p 2.4s ease-in-out infinite; filter: drop-shadow(0 0 40px rgba(30,215,96,.5)); }
+      @keyframes p { 50% { transform: scale(1.06); filter: drop-shadow(0 0 60px rgba(56,189,248,.6)); } }
+      h1 { margin: 6px 0 0; font-size: 28px; letter-spacing: -.03em; }
+      p { margin: 0; color: rgba(235,235,245,.6); font-size: 14px; }
+      form { display: none; gap: 8px; margin-top: 10px; }
+      form.show { display: flex; }
+      input { width: 300px; height: 42px; padding: 0 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,.1); background: rgba(0,0,0,.35); color: inherit; font: inherit; outline: none; }
+      input:focus { border-color: rgba(56,189,248,.6); }
+      button { height: 42px; padding: 0 18px; border-radius: 999px; border: 0; font: inherit; font-weight: 650; cursor: pointer; background: #1ed760; color: #04170b; }
+      .link { background: none; color: rgba(235,235,245,.45); font-weight: 500; font-size: 13px; height: auto; padding: 4px; }
+    </style>
+  </head>
+  <body>
+    <div class="orb o1"></div>
+    <div class="orb o2"></div>
+    <main class="card">
+      <svg class="logo" viewBox="0 0 512 512" aria-hidden="true">
+        <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1ed760"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs>
+        <circle cx="256" cy="256" r="200" fill="none" stroke="url(#g)" stroke-width="34" opacity=".3"/>
+        <circle cx="256" cy="256" r="126" fill="none" stroke="url(#g)" stroke-width="34" opacity=".65"/>
+        <circle cx="256" cy="256" r="58" fill="url(#g)"/>
+      </svg>
+      <h1>Radio Friends</h1>
+      <p id="status">Conectando…</p>
+      <form id="form">
+        <input id="url" type="url" placeholder="https://radio.seudominio.com" required />
+        <button>Conectar</button>
+      </form>
+      <button class="link" id="change">Trocar servidor</button>
+    </main>
+    <script>
+      // Troque pelo endereço do seu servidor em produção antes de gerar o instalador.
+      const DEFAULT_SERVER = 'http://127.0.0.1:4000';
+      const KEY = 'rf_server';
+      const status = document.getElementById('status');
+      const form = document.getElementById('form');
+      const input = document.getElementById('url');
+      let cancelled = false;
+
+      const showForm = (msg) => {
+        cancelled = true;
+        status.textContent = msg;
+        input.value = localStorage.getItem(KEY) || DEFAULT_SERVER;
+        form.classList.add('show');
+        input.focus();
+      };
+
+      async function connect(server) {
+        status.textContent = 'Conectando a ' + server.replace(/^https?:\/\//, '') + '…';
+        try {
+          await fetch(server + '/api/health', { mode: 'no-cors', cache: 'no-store' });
+          if (cancelled) return;
+          localStorage.setItem(KEY, server);
+          location.replace(server + '/');
+        } catch {
+          if (!cancelled) showForm('Não achei o servidor. Confira o endereço.');
+        }
+      }
+
+      document.getElementById('change').onclick = () => showForm('Qual o endereço do servidor?');
+      form.onsubmit = (e) => {
+        e.preventDefault();
+        cancelled = false;
+        form.classList.remove('show');
+        connect(input.value.trim().replace(/\/$/, ''));
+      };
+
+      setTimeout(() => !cancelled && connect(localStorage.getItem(KEY) || DEFAULT_SERVER), 700);
+    </script>
+  </body>
+</html>

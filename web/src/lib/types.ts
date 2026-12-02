@@ -1,0 +1,38 @@
+export type User = { id: string; name: string; avatar: string | null; premium: boolean };
+
+export type Track = {
+  id: string;
+  uri: string;
+  name: string;
+  artists: string;
+  album: string;
+  image: string | null;
+  durationMs: number;
+  likedBy: string[];
+};
+
+export type Member = User & { likedCount: number; online: boolean; mode: PlayMode | null };
+
+export type RadioState = {
+  room: { code: string; name: string; ownerId: string };
+  current: (Track & { startedAt: number }) | null;
+  queue: Track[];
+  members: Member[];
+  stats: { tracks: number; common: number };
+  loading: boolean;
+  serverTime: number;
+};
+
+export type RoomSummary = {
+  code: string;
+  name: string;
+  ownerId: string;
+  current: RadioState['current'];
+  members: Member[];
+  online: number;
+  isMember?: boolean;
+};
+
+export type PlayMode = 'off' | 'browser' | 'connect';
+
+export type Device = { id: string; name: string; type: string; is_active: boolean };

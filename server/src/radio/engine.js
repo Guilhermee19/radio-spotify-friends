@@ -1,0 +1,163 @@
+import { Mixer } from './mixer.js';
+import { store } from '../store/index.js';
+import { getLikedTracks, play } from '../spotify.js';
+import { publicUser } from '../auth.js';
+
+const LIKED_TTL = 6 * 60 * 60_000;
+const QUEUE_SIZE = 20;
+const likedCache = new Map(); // userId -> { tracks, fetchedAt }
+
+async function likedFor(userId, force = false) {
+  const cached = likedCache.get(userId);
+  if (!force && cached && Date.now() - cached.fetchedAt < LIKED_TTL) return cached.tracks;
+  try {
+    const tracks = await getLikedTracks(userId);
+    likedCache.set(userId, { tracks, fetchedAt: Date.now() });
+    return tracks;
+  } catch (e) {
+    console.warn(`[radio] não consegui ler as curtidas de ${userId}:`, e.reason || e.message);
+    return cached ? cached.tracks : [];
+  }
+}
+
+/** Uma rádio: fila contínua com relógio no servidor. Continua tocando mesmo sem ninguém ouvindo. */
+export class Radio {
+  constructor(room, io) {
+    this.room = room;
+    this.io = io;
+    this.channel = `radio:${room.code}`;
+    this.mixer = new Mixer(new Map());
+    this.members = [];
+    this.queue = [];
+    this.history = [];
+    this.current = null; // track + startedAt
+    this.timer = null;
+    this.listeners = new Map(); // socketId -> { socket, userId, mode, deviceId }
+    this.loading = null;
+  }
+
+  async load({ force = false } = {}) {
+    if (this.loading) return this.loading;
+    this.loading = (async () => {
+      const ids = await store.listMemberIds(this.room.id);
+      const users = await store.getUsers(ids);
+      const liked = new Map();
+      await Promise.all(users.map(async (u) => liked.set(u.id, await likedFor(u.id, force))));
+      this.mixer = new Mixer(liked);
+      this.members = users.map((u) => ({ ...publicUser(u), likedCount: liked.get(u.id)?.length || 0 }));
+      this.queue = [];
+      this.fillQueue();
+      if (!this.current) this.advance();
+      else this.broadcast();
+    })().finally(() => {
+      this.loading = null;
+    });
+    return this.loading;
+  }
+
+  fillQueue() {
+    const recent = new Set([...this.history.slice(-50), ...this.queue.map((t) => t.id)]);
+    if (this.current) recent.add(this.current.id);
+    while (this.queue.length < QUEUE_SIZE) {
+      const t = this.mixer.next(recent);
+      if (!t) break;
+      recent.add(t.id);
+      this.queue.push(t);
+    }
+  }
+
+  advance() {
+    clearTimeout(this.timer);
+    if (this.current) this.history.push(this.current.id);
+    if (this.history.length > 200) this.history = this.history.slice(-100);
+
+    this.fillQueue();
+    const next = this.queue.shift();
+    this.fillQueue();
+    this.current = next ? { ...next, startedAt: Date.now() } : null;
+
+    if (this.current) {
+      this.timer = setTimeout(() => this.advance(), this.current.durationMs + 400);
+      this.syncAll();
+    }
+    this.broadcast();
+  }
+
+  positionMs() {
+    return this.current ? Date.now() - this.current.startedAt : 0;
+  }
+
+  // ---------- ouvintes ----------
+
+  addListener(socket, userId) {
+    this.listeners.set(socket.id, { socket, userId, mode: 'off', deviceId: null });
+    socket.join(this.channel);
+    socket.emit('radio:state', this.snapshot());
+    this.broadcast();
+  }
+
+  removeListener(socket) {
+    if (this.listeners.delete(socket.id)) {
+      socket.leave(this.channel);
+      this.broadcast();
+    }
+  }
+
+  setMode(socket, { mode, deviceId }) {
+    const l = this.listeners.get(socket.id);
+    if (!l) return;
+    l.mode = ['browser', 'connect'].includes(mode) ? mode : 'off';
+    l.deviceId = deviceId || null;
+    this.syncListener(l);
+    this.broadcast();
+  }
+
+  async syncListener(l) {
+    if (l.mode === 'off' || !this.current) return;
+    if (l.mode === 'browser' && !l.deviceId) return;
+    try {
+      await play(l.userId, { uri: this.current.uri, positionMs: this.positionMs(), deviceId: l.deviceId });
+      l.socket.emit('player:synced', { trackId: this.current.id });
+    } catch (e) {
+      l.socket.emit('player:error', { reason: e.reason || 'UNKNOWN', status: e.status, message: e.message });
+    }
+  }
+
+  syncAll() {
+    for (const l of this.listeners.values()) this.syncListener(l);
+  }
+
+  resync(socket) {
+    const l = this.listeners.get(socket.id);
+    if (l) this.syncListener(l);
+  }
+
+  skip(userId) {
+    if (userId !== this.room.owner_id) return false;
+    this.advance();
+    return true;
+  }
+
+  // ---------- estado ----------
+
+  snapshot() {
+    const listening = new Map();
+    for (const l of this.listeners.values()) {
+      const prev = listening.get(l.userId);
+      if (!prev || prev === 'off') listening.set(l.userId, l.mode);
+    }
+    return {
+      room: { code: this.room.code, name: this.room.name, ownerId: this.room.owner_id },
+      current: this.current,
+      queue: this.queue.slice(0, 15),
+      members: this.members.map((m) => ({ ...m, online: listening.has(m.id), mode: listening.get(m.id) || null })),
+      stats: { tracks: this.mixer.size, common: this.mixer.commonCount },
+      loading: Boolean(this.loading),
+      serverTime: Date.now(),
+    };
+  }
+
+  broadcast() {
+    this.io.to(this.channel).emit('radio:state', this.snapshot());
+  }
+}

@@ -1,0 +1,56 @@
+// Armazenamento em arquivo JSON para desenvolvimento sem Supabase.
+import fs from 'node:fs';
+import path from 'node:path';
+
+const file = path.resolve('data/db.json');
+let db = { users: {}, rooms: {}, members: [] };
+
+if (fs.existsSync(file)) db = JSON.parse(fs.readFileSync(file, 'utf8'));
+
+let saveTimer;
+function persist() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(db, null, 2));
+  }, 200);
+}
+
+export const localStore = {
+  name: 'local',
+  async getUser(id) {
+    return db.users[id] || null;
+  },
+  async upsertUser(user) {
+    db.users[user.id] = { ...db.users[user.id], ...user };
+    persist();
+    return db.users[user.id];
+  },
+  async getUsers(ids) {
+    return ids.map((id) => db.users[id]).filter(Boolean);
+  },
+  async createRoom(room) {
+    db.rooms[room.id] = room;
+    persist();
+    return room;
+  },
+  async getRoomByCode(code) {
+    return Object.values(db.rooms).find((r) => r.code === code) || null;
+  },
+  async listRooms() {
+    return Object.values(db.rooms);
+  },
+  async listRoomsForUser(userId) {
+    const ids = db.members.filter((m) => m.user_id === userId).map((m) => m.room_id);
+    return ids.map((id) => db.rooms[id]).filter(Boolean);
+  },
+  async addMember(roomId, userId) {
+    if (!db.members.some((m) => m.room_id === roomId && m.user_id === userId)) {
+      db.members.push({ room_id: roomId, user_id: userId, joined_at: new Date().toISOString() });
+      persist();
+    }
+  },
+  async listMemberIds(roomId) {
+    return db.members.filter((m) => m.room_id === roomId).map((m) => m.user_id);
+  },
+};
