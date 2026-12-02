@@ -37,6 +37,8 @@ export type RoomSummary = {
 
 export type Reaction = { id: string; userId: string; emoji: string; trackId: string | null };
 
+export type ChatMessage = { id: string; userId: string; text: string; at: number; trackId: string | null };
+
 export type PlayMode = 'off' | 'browser' | 'connect';
 
 export type Device = { id: string; name: string; type: string; is_active: boolean };

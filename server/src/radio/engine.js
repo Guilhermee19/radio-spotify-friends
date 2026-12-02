@@ -8,6 +8,10 @@ const LIKED_TTL = 6 * 60 * 60_000;
 const QUEUE_SIZE = 20;
 const REACTIONS = ['🔥', '❤️', '😂', '🕺', '👏', '🤯'];
 const REACTION_COOLDOWN_MS = 500;
+const CHAT_KEPT = 50;
+const CHAT_MAX_CHARS = 300;
+const CHAT_COOLDOWN_MS = 700;
+const CHAT_PERSIST_DELAY_MS = 3000;
 const likedCache = new Map(); // userId -> { tracks, fetchedAt }
 
 async function likedFor(userId, force = false) {
@@ -39,6 +43,8 @@ export class Radio {
     this.skipVotes = new Set(); // userIds que votaram para pular a faixa atual
     this.loading = null;
     this.restored = false;
+    this.chat = []; // últimas CHAT_KEPT mensagens { id, userId, text, at, trackId }
+    this.chatPersistTimer = null;
   }
 
   async load({ force = false } = {}) {
@@ -88,6 +94,7 @@ export class Radio {
     const { current, queue, history } = fastForward(saved);
     this.queue = queue;
     this.history = history;
+    this.chat = Array.isArray(saved.chat) ? saved.chat.slice(-CHAT_KEPT) : [];
     if (current) {
       this.current = current;
       this.scheduleNext();
@@ -102,7 +109,9 @@ export class Radio {
   }
 
   persist() {
-    saveRadioState(this.room.id, { current: this.current, queue: this.queue, history: this.history });
+    clearTimeout(this.chatPersistTimer);
+    this.chatPersistTimer = null;
+    saveRadioState(this.room.id, { current: this.current, queue: this.queue, history: this.history, chat: this.chat });
   }
 
   advance() {
@@ -134,6 +143,7 @@ export class Radio {
     this.listeners.set(socket.id, { socket, userId, mode: 'off', deviceId: null, lastReactAt: 0 });
     socket.join(this.channel);
     socket.emit('radio:state', this.snapshot());
+    socket.emit('radio:chat:history', this.chat);
     this.broadcast();
   }
 
@@ -203,6 +213,26 @@ export class Radio {
     const skipped = this.checkSkipVotes();
     if (!skipped) this.broadcast();
     return { skipped, voted: this.skipVotes.has(userId) };
+  }
+
+  /** Mensagem no chat da rádio. Devolve { ok } ou { error } para o ack do socket. */
+  sendChat(socket, rawText) {
+    const l = this.listeners.get(socket.id);
+    if (!l) return { error: 'not_listening' };
+    const text = String(rawText ?? '').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX_CHARS);
+    if (!text) return { error: 'empty' };
+    const now = Date.now();
+    if (now - (l.lastChatAt || 0) < CHAT_COOLDOWN_MS) return { error: 'too_fast' };
+    l.lastChatAt = now;
+
+    const msg = { id: `${now}-${socket.id}`, userId: l.userId, text, at: now, trackId: this.current?.id || null };
+    this.chat.push(msg);
+    if (this.chat.length > CHAT_KEPT) this.chat = this.chat.slice(-CHAT_KEPT);
+    this.io.to(this.channel).emit('radio:chat', msg);
+
+    // Agrupa as gravações: uma conversa rápida vira uma escrita só no banco.
+    if (!this.chatPersistTimer) this.chatPersistTimer = setTimeout(() => this.persist(), CHAT_PERSIST_DELAY_MS);
+    return { ok: true };
   }
 
   react(socket, emoji) {

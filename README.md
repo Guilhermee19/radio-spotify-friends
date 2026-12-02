@@ -16,6 +16,7 @@ radio-spotify-friends/
 3. O **servidor** é o dono do relógio: ele sabe qual faixa está tocando e desde quando. A rádio continua tocando mesmo com todo mundo offline.
 4. Quem aperta **Ouvir junto** recebe a faixa atual, já na posição certa. Quando a faixa acaba, o servidor manda a próxima para todos.
 5. Quem está na rádio vota para pular (maioria de quem está online; o dono pula na hora) e manda reações em emoji que sobem na capa para todo mundo.
+6. Cada rádio tem um **chat**: as últimas 50 mensagens ficam salvas junto com o estado da rádio (sobrevivem a restart), com limite de 300 caracteres e uma mensagem a cada 0,7s por pessoa.
 
 Duas formas de tocar (o usuário escolhe no ícone de saída da barra de player):
 
@@ -167,7 +168,7 @@ Os tokens do Spotify de cada pessoa ficam no banco criptografados com AES-256-GC
 
 - Redis (ou lock no banco) para rodar várias instâncias do servidor.
 - Rotação da `TOKEN_ENCRYPTION_KEY` (o formato `enc:v1:` já reserva espaço para uma v2).
-- Chat da rádio.
+
 - Filtros de mistura (energia, década, só em comum), usando gêneros dos artistas.
 - Histórico "tocou na rádio" e "salvar nas minhas curtidas" com um clique.
 - Atalhos de mídia e ícone na bandeja do sistema no app desktop.
