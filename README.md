@@ -1,173 +1,209 @@
-# Radio Friends
+# Radio Friends — a rádio 24h da sua galera no Spotify
 
-A rádio 24h da sua galera: junta as **músicas curtidas** de cada amigo no Spotify numa mistura só, e toca **sincronizada** para todo mundo que estiver ouvindo, como uma Jam que nunca desliga.
+> Junta as **músicas curtidas** de cada amigo no Spotify numa mistura só e toca **sincronizada** para todo mundo que estiver ouvindo, como uma Jam que nunca desliga. Funciona **na web** e como **app para PC** (Tauri), com votação para pular, reações ao vivo e chat.
+
+![Rádio tocando, com a fila e reações ao vivo](docs/screenshots/radio.jpg)
+
+> **Versão 0.1.0, MVP.** Precisa de um app no painel de desenvolvedor do Spotify; em modo de desenvolvimento, só os amigos cadastrados nele conseguem entrar. Os prints usam uma rádio de demonstração com dados fictícios.
+
+---
+
+## Sobre o projeto
+
+A Jam oficial do Spotify acaba quando o anfitrião fecha o app, e a API não deixa criar nem controlar uma. O Radio Friends é uma "Jam própria": o **servidor é o dono do relógio**, sabe qual faixa está tocando e desde quando, e continua tocando mesmo sem ninguém online. Quem chega cai na mesma música, no mesmo segundo.
+
+O visual parte do Spotify (escuro, verde) com um acabamento no estilo Apple: vidro fosco, a capa da música desfocada no fundo e animações com mola em quase tudo.
+
+### 💚 Curtidas de todo mundo, misturadas
+- Cada amigo entra com **Entrar com Spotify** e as músicas que ele curtiu vão para a mistura da rádio.
+- A mistura **reveza entre as pessoas**: quem tem 30 curtidas toca tanto quanto quem tem 500.
+- Músicas curtidas por 2 ou mais amigos aparecem mais e ganham o selo **em comum**. A tela mostra de quem é cada faixa.
+- Nada se repete enquanto houver música nova na rádio.
+
+![Tela inicial com as rádios do usuário](docs/screenshots/home.jpg)
+
+### 🎧 Todo mundo no mesmo segundo
+Duas formas de ouvir, escolhidas no ícone de saída da barra do player:
+
+| Modo | Como funciona | Quando usar |
+| --- | --- | --- |
+| **Neste navegador** | Spotify Web Playback SDK toca direto na página | Chrome, Edge e Firefox no PC |
+| **Meu app do Spotify** | O servidor dá play no aparelho ativo (PC, celular, caixa de som) via Spotify Connect | No app de PC e no celular. Se o navegador não suportar o SDK, o app troca sozinho |
+
+Quando a faixa acaba, o servidor manda a próxima para todos ao mesmo tempo.
+
+### ♾️ Sempre no ar
+- As rádios tocam no servidor, com ou sem gente ouvindo.
+- A cada troca de faixa o estado é salvo. Se o servidor cair às 14:00 e voltar às 14:07, a rádio retoma na música que estaria tocando às 14:07, no segundo certo.
+- As curtidas de todo mundo são relidas a cada 6 horas, e quem entra numa rádio já entra na mistura na hora.
+
+### 🔥 Votar para pular e reações ao vivo
+- Quem está na rádio vota para pular. A música pula com a **maioria de quem está online** (1 → 1, 2 → 2, 4 → 3). O dono da rádio pula na hora.
+- Reações em emoji (🔥 ❤️ 😂 🕺 👏 🤯) sobem pela capa para todo mundo, com o nome de quem reagiu.
+
+### 💬 Chat da rádio
+- Bolhas no estilo iMessage, mensagens agrupadas por pessoa e contador de não lidas na aba.
+- As últimas 50 mensagens ficam salvas junto com a rádio e continuam lá depois de um restart.
+- Limite de 300 caracteres e uma mensagem a cada 0,7 s por pessoa.
+
+![Chat da rádio](docs/screenshots/chat.jpg)
+
+### 🖥️ Web e app para PC
+O app de PC é uma casca leve em **Tauri 2**, que usa o WebView do próprio Windows em vez de embutir um navegador, e abre o seu servidor numa janela nativa. Publicou front novo no servidor, o app já está atualizado, sem reinstalar. A tela de abertura confere se o servidor está no ar e permite trocar o endereço.
+
+### 🔒 Tokens protegidos
+Os tokens do Spotify de cada pessoa ficam no banco **criptografados com AES-256-GCM**. Só o servidor guarda a chave, e o banco não é acessível pelo navegador (RLS sem policies).
+
+![Tela de login](docs/screenshots/login.jpg)
+
+### 🗺️ Em breve
+- Botão **salvar nas minhas curtidas** para a música que está tocando.
+- Filtros da mistura (só em comum, década, energia).
+- Atalhos de mídia e ícone na bandeja no app de PC.
+- Rodar várias instâncias do servidor (Redis ou lock no banco).
+
+---
+
+## Tecnologias utilizadas
+
+| Categoria | Tecnologia |
+| --- | --- |
+| Front | [React 18](https://react.dev/) + [TypeScript 5](https://www.typescriptlang.org/) |
+| Build | [Vite 5](https://vitejs.dev/) com [plugin React](https://github.com/vitejs/vite-plugin-react) |
+| Animações | [Framer Motion 11](https://motion.dev/) |
+| Ícones | [Lucide](https://lucide.dev/) |
+| Rotas | [React Router 6](https://reactrouter.com/) |
+| Estilo | CSS puro com tokens (vidro, desfoque, tema escuro) |
+| Back-end | [Node.js 20+](https://nodejs.org/) + [Express 4](https://expressjs.com/) |
+| Tempo real | [Socket.IO 4](https://socket.io/) (estado da rádio, sincronia, reações e chat) |
+| Spotify | [Web API](https://developer.spotify.com/documentation/web-api) (OAuth, curtidas, player) e [Web Playback SDK](https://developer.spotify.com/documentation/web-playback-sdk) |
+| Banco | [Supabase](https://supabase.com/) (Postgres) ou arquivo JSON local em dev |
+| Sessão e segurança | [jsonwebtoken](https://github.com/auth0/node-jsonwebtoken), AES-256-GCM do `node:crypto` |
+| App de PC | [Tauri 2](https://tauri.app/) (Rust + WebView2) |
+
+---
+
+## Estrutura
 
 ```
-radio-spotify-friends/
-├── server/    Node (Express + Socket.io): login Spotify, mistura, relógio da rádio, sincronia
-├── web/       React + Vite + framer-motion: o app (web)
-└── desktop/   Tauri v2: o app instalável para PC (abre o mesmo front servido pelo server)
+server/                      # Back-end Node: login, mistura, relógio da rádio e tempo real
+├── src/
+│   ├── index.js             # Sobe Express + Socket.IO e serve o front buildado (web/dist)
+│   ├── auth.js              # Login OAuth do Spotify e sessão (JWT)
+│   ├── spotify.js           # Cliente da Web API: tokens, curtidas e player
+│   ├── crypto.js            # Criptografia dos tokens (AES-256-GCM)
+│   ├── routes.js            # API REST: /api/me, /api/rooms…
+│   ├── socket.js            # Eventos em tempo real: entrar, ouvir, pular, reagir, chat
+│   ├── radio/
+│   │   ├── mixer.js         # Mistura das curtidas (revezamento + em comum)
+│   │   ├── engine.js        # Uma rádio: fila, relógio, votação, reações e chat
+│   │   ├── persistence.js   # Salva e retoma o estado depois de restart
+│   │   └── manager.js       # Liga todas as rádios na subida do servidor
+│   └── store/               # Supabase ou JSON local, com a camada de criptografia
+└── .env.example
+
+web/                         # Front React (o mesmo para web e app de PC)
+├── src/
+│   ├── pages/               # Login, Home e a tela da Rádio
+│   ├── components/          # Sidebar, PlayerBar, Chat, Reactions, CreateRadio, bits
+│   ├── lib/                 # api, socket, radio (contexto do player), toast, SDK do Spotify
+│   └── styles.css           # Tokens e estilos de todas as telas
+└── vite.config.ts           # Proxy de /api, /auth e /socket.io para o servidor em dev
+
+desktop/                     # App de PC (Tauri 2)
+├── shell/index.html         # Tela de abertura: confere o servidor e abre a rádio nele
+└── src-tauri/               # Projeto Rust, ícones e tauri.conf.json
+
+docs/
+├── GUIA.md                  # Produção, banco de dados, segurança e limites do Spotify
+└── screenshots/             # Prints do README
 ```
 
-## Como funciona
+---
 
-1. Cada amigo entra com **Entrar com Spotify** (OAuth). O servidor guarda o token dele.
-2. Alguém cria uma rádio e manda o link `/r/<código>`. Quem entra adiciona as próprias curtidas na mistura.
-3. O **servidor** é o dono do relógio: ele sabe qual faixa está tocando e desde quando. A rádio continua tocando mesmo com todo mundo offline.
-4. Quem aperta **Ouvir junto** recebe a faixa atual, já na posição certa. Quando a faixa acaba, o servidor manda a próxima para todos.
-5. Quem está na rádio vota para pular (maioria de quem está online; o dono pula na hora) e manda reações em emoji que sobem na capa para todo mundo.
+## Como rodar localmente
 
-Duas formas de tocar (o usuário escolhe no ícone de saída da barra de player):
+Pré-requisitos:
 
-| Modo | Como | Quando usar |
-|---|---|---|
-| **Neste navegador** | Spotify Web Playback SDK | Chrome/Edge/Firefox no PC |
-| **Meu app do Spotify** | Spotify Connect: o servidor dá play no aparelho ativo (PC, celular, caixa de som) | No app desktop e no celular. Se o navegador não suportar, o app cai nesse modo sozinho |
+| Ferramenta | Observação |
+| --- | --- |
+| [Node.js](https://nodejs.org/) 20+ | `winget install OpenJS.NodeJS.LTS` |
+| Conta Spotify **Premium** | Para tocar sincronizado. Contas Free entram e acompanham, mas não tocam |
+| App no [painel do Spotify](https://developer.spotify.com/dashboard) | Veja o passo a passo abaixo |
+| [Rust](https://rustup.rs/) + MSVC Build Tools | Só para o app de PC |
 
-A mistura (`server/src/radio/mixer.js`) reveza entre os membros (quem tem 30 curtidas toca tanto quanto quem tem 500) e dá ~25% de chance para músicas **em comum** (curtidas por 2+ amigos). Evita repetir as últimas 50.
+**1. Crie o app no Spotify**
+1. No [painel de desenvolvedor](https://developer.spotify.com/dashboard), crie um app e marque **Web API** e **Web Playback SDK**.
+2. Em **Redirect URIs**, adicione `http://127.0.0.1:4000/auth/callback`. O Spotify não aceita `localhost`: use `127.0.0.1` em dev e `https://` em produção.
+3. Em **User Management**, cadastre o e-mail da conta Spotify de cada amigo.
 
-## Rodando em dev
-
-### 1. App no Spotify
-
-1. Acesse https://developer.spotify.com/dashboard e crie um app.
-2. Em **Redirect URIs** adicione: `http://127.0.0.1:4000/auth/callback`
-   (o Spotify não aceita mais `localhost`; use `127.0.0.1` em dev e `https://` em produção).
-3. Marque **Web API** e **Web Playback SDK**.
-4. Em **User Management**, cadastre o e-mail da conta Spotify de cada amigo. Em modo de desenvolvimento só usuários cadastrados conseguem logar, e há um limite de usuários (veja o número atual no painel).
-
-### 2. Servidor
+**2. Suba o servidor e o front**
 
 ```bash
+# Clonar o repositório
+git clone https://github.com/Guilhermee19/radio-spotify-friends.git
+cd radio-spotify-friends
+
+# Servidor (http://127.0.0.1:4000)
 cd server
-cp .env.example .env     # preencha SPOTIFY_CLIENT_ID e SPOTIFY_CLIENT_SECRET
+cp .env.example .env      # preencha SPOTIFY_CLIENT_ID e SPOTIFY_CLIENT_SECRET
 npm install
-npm run dev              # http://127.0.0.1:4000
-```
+npm run dev
 
-Sem Supabase configurado, tudo fica em `server/data/db.json`, o que basta para testar.
-
-### 3. Front
-
-```bash
+# Em outro terminal: front (http://127.0.0.1:5173)
 cd web
 npm install
-npm run dev              # abra http://127.0.0.1:5173 (use 127.0.0.1, não localhost)
+npm run dev
 ```
 
-O Vite faz proxy de `/api`, `/auth` e `/socket.io` para o servidor.
+Depois, abra `http://127.0.0.1:5173/` (com `127.0.0.1`, não `localhost`).
 
-### 4. Desktop (Tauri)
+> Sem Supabase configurado, o servidor guarda tudo em `server/data/db.json`, o que basta para testar.
 
-Precisa do Rust instalado (já está nesta máquina).
+**3. App de PC (opcional)**
 
 ```bash
-cd desktop
+cd web && npm run build    # o servidor passa a entregar o front em http://127.0.0.1:4000
+cd ../desktop
 npm install
-npm run dev              # abre a janela apontando para http://127.0.0.1:4000
-npm run build            # gera o instalador .exe/.msi em src-tauri/target/release/bundle/
+npm run dev                # janela nativa apontando para http://127.0.0.1:4000
 ```
 
-O app desktop é uma casca leve (~10 MB): ele abre a URL do seu servidor numa janela nativa. Front novo no servidor = app atualizado, sem reinstalar. O endereço padrão fica em `desktop/shell/index.html` (`DEFAULT_SERVER`); o usuário pode trocar em **Trocar servidor** na tela de abertura.
+Para testar o app de PC, use `APP_URL=http://127.0.0.1:4000` no `server/.env`. O endereço padrão do servidor fica em `desktop/shell/index.html` (`DEFAULT_SERVER`).
 
-> Para testar o desktop em dev, rode o servidor com o front buildado (`cd web && npm run build`), porque é o servidor que entrega o front, e use `APP_URL=http://127.0.0.1:4000` no `.env`.
+### Variáveis de ambiente
 
-## Produção (servidor próprio)
+Ficam em `server/.env` (modelo em [`server/.env.example`](server/.env.example)):
 
-Um processo Node serve tudo: API, socket e o front buildado.
+| Variável | Para que serve |
+| --- | --- |
+| `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | Credenciais do app no painel do Spotify (obrigatórias) |
+| `SPOTIFY_REDIRECT_URI` | Callback do login; em dev, `http://127.0.0.1:4000/auth/callback` |
+| `APP_URL` | Para onde o login volta no fim: o Vite em dev, a URL do próprio servidor em produção |
+| `PORT` | Porta do servidor (padrão `4000`) |
+| `SESSION_SECRET` | Segredo que assina a sessão. Use uma string longa e aleatória |
+| `TOKEN_ENCRYPTION_KEY` | Chave de 32 bytes que criptografa os tokens no banco. Sem ela, os tokens ficam em texto puro (o servidor avisa no log) |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Liga o Supabase; sem elas, o servidor usa o JSON local |
+| `MAX_LIKED_PER_USER` | Quantas curtidas ler por pessoa (padrão `500`) |
 
-```bash
-cd web && npm ci && npm run build
-cd ../server && npm ci --omit=dev
-# .env de produção:
-#   APP_URL=https://radio.seudominio.com
-#   SPOTIFY_REDIRECT_URI=https://radio.seudominio.com/auth/callback
-#   SESSION_SECRET=<string longa aleatória>
-#   TOKEN_ENCRYPTION_KEY=<32 bytes em base64, ver server/.env.example>
-#   SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY
-npm start   # use pm2 ou systemd para manter de pé
-```
+### Outros comandos
 
-Coloque um proxy reverso com HTTPS na frente (Caddy ou Nginx) e **libere WebSocket** (`Upgrade`/`Connection`). Exemplo com Caddy:
+| Comando | Descrição |
+| --- | --- |
+| `npm start` (em `server/`) | Sobe o servidor sem o modo watch, como em produção |
+| `npm run build` (em `web/`) | Checa os tipos e gera o front de produção em `web/dist/`, que o servidor entrega |
+| `npm run preview` (em `web/`) | Serve o build do front localmente |
+| `npm run build` (em `desktop/`) | Gera o instalador `.exe`/`.msi` em `desktop/src-tauri/target/release/bundle/` |
+| `npm run icons` (em `desktop/`) | Regera os ícones do app a partir de `web/public/icon.svg` |
 
-```
-radio.seudominio.com {
-  reverse_proxy 127.0.0.1:4000
-}
-```
+---
 
-Rode **uma instância só**: o relógio das rádios roda no processo (o estado é salvo no banco, mas duas instâncias tocariam cada uma a sua versão).
+## Documentação
 
-## Banco de dados (Supabase)
+- [docs/GUIA.md](docs/GUIA.md): deploy no seu servidor (HTTPS, WebSocket, pm2), SQL das tabelas do Supabase, segurança dos tokens e limites do Spotify.
 
-O servidor usa o Supabase quando `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` estão no `.env`. Crie as tabelas rodando este SQL **você mesmo** no SQL Editor do Supabase:
+---
 
-```sql
-create table public.users (
-  id               text primary key,          -- id do usuário no Spotify
-  display_name     text not null,
-  avatar_url       text,
-  product          text,                      -- 'premium' | 'free'
-  access_token     text not null,
-  refresh_token    text not null,
-  token_expires_at bigint not null,           -- epoch em ms
-  created_at       timestamptz not null default now()
-);
+## Autor
 
-create table public.rooms (
-  id         uuid primary key,
-  code       text not null unique,
-  name       text not null,
-  owner_id   text not null references public.users(id) on delete cascade,
-  created_at timestamptz not null default now()
-);
-
-create table public.room_members (
-  room_id   uuid not null references public.rooms(id) on delete cascade,
-  user_id   text not null references public.users(id) on delete cascade,
-  joined_at timestamptz not null default now(),
-  primary key (room_id, user_id)
-);
-
--- Só o backend (service role) acessa. Sem policies = anon/authenticated não leem nada (protege os tokens).
-alter table public.users        enable row level security;
-alter table public.rooms        enable row level security;
-alter table public.room_members enable row level security;
-
--- Estado de cada rádio (faixa atual, fila, histórico), para voltar do ponto certo após restart.
-create table public.radio_state (
-  room_id    uuid primary key references public.rooms(id) on delete cascade,
-  state      jsonb not null,
-  updated_at timestamptz not null default now()
-);
-alter table public.radio_state enable row level security;
-```
-
-**Resultado esperado:** quatro tabelas em `public`, com RLS ligado e sem policies. Para conferir, suba o servidor e acesse `/api/health`: deve responder `"store":"supabase"`. Se o login falhar com `Supabase: ...` no log, confira se usou a **service role key** (não a anon) e se as tabelas estão no schema `public`.
-
-> **Já criou as três primeiras tabelas antes?** Rode só o bloco de `radio_state`. Sem ela o app funciona, mas avisa no log e as rádios recomeçam do zero a cada restart.
-
-### A rádio sobrevive a restart
-
-A cada troca de faixa o servidor salva a faixa atual, o momento em que ela começou e a fila. Ao subir de novo, ele "avança o relógio" pela fila salva pelo tempo em que ficou fora. Se caiu às 14:00 e voltou às 14:07, a rádio volta na faixa que estaria tocando às 14:07, no segundo certo, como se nunca tivesse parado.
-
-## Segurança dos tokens
-
-Os tokens do Spotify de cada pessoa ficam no banco criptografados com AES-256-GCM, usando a `TOKEN_ENCRYPTION_KEY` do `.env`. Tokens antigos, gravados em texto puro, continuam funcionando e são criptografados na próxima renovação (em até 1h de uso). **Não perca a chave:** sem ela os tokens salvos não abrem, e cada pessoa precisa entrar com o Spotify de novo.
-
-## Limites do Spotify (importante)
-
-- **Premium**: tocar pelo SDK ou controlar o player via API só funciona para contas Premium. Quem é Free entra, vê a rádio e contribui com as curtidas, mas não toca sincronizado.
-- **Jam oficial**: a API não deixa criar ou controlar a Jam do Spotify. Este app é uma "Jam própria".
-- **Modo de desenvolvimento**: limite de usuários cadastrados à mão no painel. Abrir para o público exige aprovação do Spotify.
-- **Nome**: as regras do Spotify para desenvolvedores não deixam usar "Spotify" no nome do produto. Por isso o app se chama **Radio Friends**.
-- **App desktop**: o WebView do Windows pode não ter o DRM que o Web Playback SDK exige. Nesse caso o app passa sozinho para o modo "Meu app do Spotify".
-
-## Próximos passos sugeridos
-
-- Redis (ou lock no banco) para rodar várias instâncias do servidor.
-- Rotação da `TOKEN_ENCRYPTION_KEY` (o formato `enc:v1:` já reserva espaço para uma v2).
-- Chat da rádio.
-- Filtros de mistura (energia, década, só em comum), usando gêneros dos artistas.
-- Histórico "tocou na rádio" e "salvar nas minhas curtidas" com um clique.
-- Atalhos de mídia e ícone na bandeja do sistema no app desktop.
+Desenvolvido por **[Guilherme](https://github.com/Guilhermee19)**.

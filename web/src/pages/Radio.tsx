@@ -1,8 +1,16 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
-import { Check, Heart, Link2, Loader2, Users } from 'lucide-react';
+import { Check, Heart, Link2, Loader2, MessageCircle, Users, type LucideIcon } from 'lucide-react';
 import { FloatingReactions, ReactionBar, SkipButton } from '../components/Reactions';
+import { Chat, UnreadBadge, useUnread } from '../components/Chat';
+
+type Tab = 'queue' | 'people' | 'chat';
+const TABS: { id: Tab; label: string; icon?: LucideIcon }[] = [
+  { id: 'queue', label: 'A seguir' },
+  { id: 'people', label: 'Galera', icon: Users },
+  { id: 'chat', label: 'Chat', icon: MessageCircle },
+];
 import { Avatar, AvatarStack, Cover, Equalizer, Logo, likedByNames } from '../components/bits';
 import { ListenButton, Progress } from '../components/PlayerBar';
 import { useRadio } from '../lib/radio';
@@ -78,7 +86,8 @@ function Invite({ room, joining, onJoin }: { room: RoomSummary; joining: boolean
 
 function Station({ state, me }: { state: RadioState; me: User }) {
   const toast = useToast();
-  const [tab, setTab] = useState<'queue' | 'people'>('queue');
+  const [tab, setTab] = useState<Tab>('queue');
+  const unread = useUnread(tab === 'chat', me.id);
   const [copied, setCopied] = useState(false);
   const cur = state.current;
   const likers = cur ? likedByNames(cur.likedBy, state.members) : [];
@@ -164,23 +173,22 @@ function Station({ state, me }: { state: RadioState; me: User }) {
         <section className="side glass">
           <LayoutGroup>
             <div className="tabs" role="tablist">
-              {(['queue', 'people'] as const).map((t) => (
-                <button key={t} role="tab" aria-selected={tab === t} className="tab" onClick={() => setTab(t)}>
-                  {tab === t && <motion.span layoutId="tab-pill" className="tab__pill" transition={{ type: 'spring', stiffness: 500, damping: 36 }} />}
+              {TABS.map((t) => (
+                <button key={t.id} role="tab" aria-selected={tab === t.id} className="tab" onClick={() => setTab(t.id)}>
+                  {tab === t.id && <motion.span layoutId="tab-pill" className="tab__pill" transition={{ type: 'spring', stiffness: 500, damping: 36 }} />}
                   <span className="tab__label">
-                    {t === 'queue' ? 'A seguir' : (
-                      <>
-                        <Users size={14} /> Galera
-                      </>
-                    )}
+                    {t.icon && <t.icon size={14} />} {t.label}
+                    {t.id === 'chat' && <UnreadBadge count={unread} />}
                   </span>
                 </button>
               ))}
             </div>
           </LayoutGroup>
 
-          <div className="side__scroll">
-            {tab === 'queue' ? <Queue queue={state.queue} members={state.members} /> : <People members={state.members} ownerId={state.room.ownerId} />}
+          <div className={`side__scroll ${tab === 'chat' ? 'side__scroll--chat' : ''}`}>
+            {tab === 'queue' && <Queue queue={state.queue} members={state.members} />}
+            {tab === 'people' && <People members={state.members} ownerId={state.room.ownerId} />}
+            {tab === 'chat' && <Chat me={me} members={state.members} />}
           </div>
         </section>
       </div>

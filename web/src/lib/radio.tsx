@@ -3,7 +3,14 @@ import { api } from './api';
 import { getSocket } from './socket';
 import { loadSpotifySdk, type SpotifyPlayer } from './spotify-sdk';
 import { useToast } from './toast';
-import type { PlayMode, RadioState, Reaction } from './types';
+import type { ChatMessage, PlayMode, RadioState, Reaction } from './types';
+
+const CHAT_KEPT = 100;
+
+const CHAT_ERRORS: Record<string, string> = {
+  too_fast: 'Calma! Espere um instante antes de mandar outra mensagem.',
+  not_listening: 'Você saiu da rádio. Entre de novo para conversar.',
+};
 
 const REACTION_TTL_MS = 2600;
 const MAX_REACTIONS_ON_SCREEN = 24;
@@ -27,6 +34,8 @@ type RadioCtx = {
   skip: () => void;
   react: (emoji: string) => void;
   reactions: Reaction[];
+  chat: ChatMessage[];
+  sendChat: (text: string) => Promise<boolean>;
 };
 
 const Ctx = createContext<RadioCtx | null>(null);
@@ -47,6 +56,7 @@ export function RadioProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>('idle');
   const [volume, setVolumeState] = useState(() => Number(localStorage.getItem('rf_volume') ?? 0.8));
   const [reactions, setReactions] = useState<Reaction[]>([]);
+  const [chat, setChat] = useState<ChatMessage[]>([]);
   const [preferred, setPreferred] = useState<Exclude<PlayMode, 'off'>>(
     () => (localStorage.getItem('rf_mode') as 'browser' | 'connect') || 'browser',
   );
@@ -88,14 +98,21 @@ export function RadioProvider({ children }: { children: ReactNode }) {
       setReactions((list) => [...list.slice(-(MAX_REACTIONS_ON_SCREEN - 1)), r]);
       setTimeout(() => setReactions((list) => list.filter((x) => x.id !== r.id)), REACTION_TTL_MS);
     };
+    const onChatHistory = (list: ChatMessage[]) => setChat(list);
+    const onChat = (m: ChatMessage) =>
+      setChat((list) => (list.some((x) => x.id === m.id) ? list : [...list.slice(-(CHAT_KEPT - 1)), m]));
     socket.on('radio:state', onState);
     socket.on('radio:reaction', onReaction);
+    socket.on('radio:chat:history', onChatHistory);
+    socket.on('radio:chat', onChat);
     socket.on('player:synced', onSynced);
     socket.on('player:error', onError);
     socket.on('connect', rejoin);
     return () => {
       socket.off('radio:state', onState);
       socket.off('radio:reaction', onReaction);
+      socket.off('radio:chat:history', onChatHistory);
+      socket.off('radio:chat', onChat);
       socket.off('player:synced', onSynced);
       socket.off('player:error', onError);
       socket.off('connect', rejoin);
@@ -109,6 +126,7 @@ export function RadioProvider({ children }: { children: ReactNode }) {
       setCode(next);
       setState(null);
       setReactions([]);
+      setChat([]);
       setJoinError(null);
       socket.emit('radio:join', { code: next }, (r: { error?: string }) => {
         if (r?.error) setJoinError(r.error);
@@ -204,13 +222,27 @@ export function RadioProvider({ children }: { children: ReactNode }) {
 
   const skip = useCallback(() => socket.emit('radio:skip'), [socket]);
   const react = useCallback((emoji: string) => socket.emit('radio:react', { emoji }), [socket]);
+  const sendChat = useCallback(
+    (text: string) =>
+      new Promise<boolean>((resolve) => {
+        socket.timeout(5000).emit('radio:chat', { text }, (err: Error | null, r?: { ok?: boolean; error?: string }) => {
+          if (err || !r?.ok) {
+            const reason = err ? 'timeout' : r?.error;
+            if (reason !== 'empty') toast(CHAT_ERRORS[reason || ''] || 'Não consegui enviar. Tente de novo.', 'error');
+            return resolve(false);
+          }
+          resolve(true);
+        });
+      }),
+    [socket, toast],
+  );
   const serverNow = useCallback(() => Date.now() + offset.current, []);
 
   useEffect(() => () => disconnectBrowser(), []);
 
   return (
     <Ctx.Provider
-      value={{ code, state, joinError, tune, leave, serverNow, mode, status, preferred, listen, stop, volume, setVolume, skip, react, reactions }}
+      value={{ code, state, joinError, tune, leave, serverNow, mode, status, preferred, listen, stop, volume, setVolume, skip, react, reactions, chat, sendChat }}
     >
       {children}
     </Ctx.Provider>

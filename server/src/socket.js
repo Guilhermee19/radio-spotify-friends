@@ -37,6 +37,10 @@ export function mountSocket(io) {
       if (typeof ack === 'function') ack(result);
     });
     socket.on('radio:react', ({ emoji } = {}) => radio?.react(socket, emoji));
+    socket.on('radio:chat', ({ text } = {}, ack) => {
+      const result = radio ? radio.sendChat(socket, text) : { error: 'not_listening' };
+      if (typeof ack === 'function') ack(result);
+    });
     socket.on('disconnect', leave);
   });
 }
