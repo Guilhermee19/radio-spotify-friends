@@ -95,7 +95,7 @@ radio.seudominio.com {
 }
 ```
 
-Rode **uma instância só**: o relógio das rádios vive na memória do processo (ver "Próximos passos").
+Rode **uma instância só**: o relógio das rádios roda no processo (o estado é salvo no banco, mas duas instâncias tocariam cada uma a sua versão).
 
 ## Banco de dados (Supabase)
 
@@ -132,9 +132,23 @@ create table public.room_members (
 alter table public.users        enable row level security;
 alter table public.rooms        enable row level security;
 alter table public.room_members enable row level security;
+
+-- Estado de cada rádio (faixa atual, fila, histórico), para voltar do ponto certo após restart.
+create table public.radio_state (
+  room_id    uuid primary key references public.rooms(id) on delete cascade,
+  state      jsonb not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.radio_state enable row level security;
 ```
 
-**Resultado esperado:** três tabelas em `public`, com RLS ligado e sem policies. Para conferir, suba o servidor e acesse `/api/health`: deve responder `"store":"supabase"`. Se o login falhar com `Supabase: ...` no log, confira se usou a **service role key** (não a anon) e se as tabelas estão no schema `public`.
+**Resultado esperado:** quatro tabelas em `public`, com RLS ligado e sem policies. Para conferir, suba o servidor e acesse `/api/health`: deve responder `"store":"supabase"`. Se o login falhar com `Supabase: ...` no log, confira se usou a **service role key** (não a anon) e se as tabelas estão no schema `public`.
+
+> **Já criou as três primeiras tabelas antes?** Rode só o bloco de `radio_state`. Sem ela o app funciona, mas avisa no log e as rádios recomeçam do zero a cada restart.
+
+### A rádio sobrevive a restart
+
+A cada troca de faixa o servidor salva a faixa atual, o momento em que ela começou e a fila. Ao subir de novo, ele "avança o relógio" pela fila salva pelo tempo em que ficou fora. Se caiu às 14:00 e voltou às 14:07, a rádio volta na faixa que estaria tocando às 14:07, no segundo certo, como se nunca tivesse parado.
 
 ## Limites do Spotify (importante)
 
@@ -146,7 +160,7 @@ alter table public.room_members enable row level security;
 
 ## Próximos passos sugeridos
 
-- Persistir o estado da rádio (faixa + `startedAt`) para sobreviver a restart; Redis se for escalar para várias instâncias.
+- Redis (ou lock no banco) para rodar várias instâncias do servidor.
 - Criptografar `access_token`/`refresh_token` no banco.
 - Chat da rádio.
 - Filtros de mistura (energia, década, só em comum), usando gêneros dos artistas.

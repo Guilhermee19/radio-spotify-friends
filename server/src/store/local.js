@@ -53,4 +53,11 @@ export const localStore = {
   async listMemberIds(roomId) {
     return db.members.filter((m) => m.room_id === roomId).map((m) => m.user_id);
   },
+  async getRadioState(roomId) {
+    return db.radioStates?.[roomId] || null;
+  },
+  async saveRadioState(roomId, state) {
+    db.radioStates = { ...db.radioStates, [roomId]: state };
+    persist();
+  },
 };

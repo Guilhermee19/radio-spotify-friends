@@ -2,6 +2,7 @@ import { Mixer } from './mixer.js';
 import { store } from '../store/index.js';
 import { getLikedTracks, play } from '../spotify.js';
 import { publicUser } from '../auth.js';
+import { fastForward, loadRadioState, saveRadioState } from './persistence.js';
 
 const LIKED_TTL = 6 * 60 * 60_000;
 const QUEUE_SIZE = 20;
@@ -37,6 +38,7 @@ export class Radio {
     this.listeners = new Map(); // socketId -> { socket, userId, mode, deviceId, lastReactAt }
     this.skipVotes = new Set(); // userIds que votaram para pular a faixa atual
     this.loading = null;
+    this.restored = false;
   }
 
   async load({ force = false } = {}) {
@@ -48,10 +50,21 @@ export class Radio {
       await Promise.all(users.map(async (u) => liked.set(u.id, await likedFor(u.id, force))));
       this.mixer = new Mixer(liked);
       this.members = users.map((u) => ({ ...publicUser(u), likedCount: liked.get(u.id)?.length || 0 }));
-      this.queue = [];
+
+      // Na primeira carga, retoma o estado salvo (fila incluída). Nas seguintes
+      // (membro novo, refresh de 6h), refaz a fila para a mistura nova valer já.
+      if (!this.restored) {
+        this.restored = true;
+        await this.restore();
+      } else {
+        this.queue = [];
+      }
       this.fillQueue();
       if (!this.current) this.advance();
-      else this.broadcast();
+      else {
+        this.persist();
+        this.broadcast();
+      }
     })().finally(() => {
       this.loading = null;
     });
@@ -69,6 +82,29 @@ export class Radio {
     }
   }
 
+  async restore() {
+    const saved = await loadRadioState(this.room.id);
+    if (!saved) return;
+    const { current, queue, history } = fastForward(saved);
+    this.queue = queue;
+    this.history = history;
+    if (current) {
+      this.current = current;
+      this.scheduleNext();
+      console.log(`[radio ${this.room.code}] retomada em "${current.name}"`);
+    }
+  }
+
+  scheduleNext() {
+    clearTimeout(this.timer);
+    const remaining = this.current.startedAt + this.current.durationMs - Date.now();
+    this.timer = setTimeout(() => this.advance(), Math.max(0, remaining) + 400);
+  }
+
+  persist() {
+    saveRadioState(this.room.id, { current: this.current, queue: this.queue, history: this.history });
+  }
+
   advance() {
     clearTimeout(this.timer);
     this.skipVotes.clear();
@@ -81,9 +117,10 @@ export class Radio {
     this.current = next ? { ...next, startedAt: Date.now() } : null;
 
     if (this.current) {
-      this.timer = setTimeout(() => this.advance(), this.current.durationMs + 400);
+      this.scheduleNext();
       this.syncAll();
     }
+    this.persist();
     this.broadcast();
   }
 
