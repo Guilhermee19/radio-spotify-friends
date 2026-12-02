@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Mixer } from '../src/radio/mixer.js';
+import { Mixer, normalizeFilter } from '../src/radio/mixer.js';
 
 const tracks = (prefix, n) => Array.from({ length: n }, (_, i) => ({ id: `${prefix}${i}` }));
 
@@ -77,4 +77,43 @@ test('rádio minúscula repete (não há como evitar)', () => {
 test('sem nenhuma curtida devolve null', () => {
   assert.equal(new Mixer(new Map([['x', []]])).next(new Set()), null);
   assert.equal(new Mixer(new Map()).next(new Set()), null);
+});
+
+// ---------- filtros da mistura ----------
+
+const withYear = (id, year) => ({ id, year });
+const library = () =>
+  new Map([
+    ['gui', [withYear('a', 1985), withYear('b', 1999), withYear('c', 2015), withYear('x', 1987)]],
+    ['ana', [withYear('d', 1982), withYear('e', 2021), withYear('x', 1987)]],
+  ]);
+
+test('normaliza o filtro e descarta décadas inválidas', () => {
+  assert.deepEqual(normalizeFilter({ common: 1, decade: '1980' }), { common: true, decade: 1980 });
+  assert.deepEqual(normalizeFilter({ decade: 1985 }), { common: false, decade: null });
+  assert.deepEqual(normalizeFilter(null), { common: false, decade: null });
+});
+
+test('filtro de década só toca músicas daquela década', () => {
+  const mixer = new Mixer(library(), { decade: 1980 });
+  assert.equal(mixer.size, 3);
+  assert.equal(mixer.totalSize, 6);
+  for (let i = 0; i < 30; i++) assert.ok(['a', 'd', 'x'].includes(mixer.next(new Set()).id));
+});
+
+test('"só em comum" toca só o que 2+ amigos curtiram', () => {
+  const mixer = new Mixer(library(), { common: true });
+  assert.equal(mixer.size, 1);
+  for (let i = 0; i < 10; i++) assert.equal(mixer.next(new Set()).id, 'x');
+});
+
+test('conta as décadas de tudo, mesmo com filtro ligado', () => {
+  const mixer = new Mixer(library(), { decade: 2020 });
+  assert.deepEqual(mixer.decades, { 1980: 3, 1990: 1, 2010: 1, 2020: 1 });
+});
+
+test('filtro sem nenhuma música deixa a mistura vazia', () => {
+  const mixer = new Mixer(library(), { decade: 1960 });
+  assert.equal(mixer.size, 0);
+  assert.equal(mixer.next(new Set()), null);
 });

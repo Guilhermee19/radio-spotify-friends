@@ -5,6 +5,7 @@ import { Check, Heart, Link2, Loader2, MessageCircle, Users, type LucideIcon } f
 import { FloatingReactions, ReactionBar, SkipButton } from '../components/Reactions';
 import { Chat, UnreadBadge, useUnread } from '../components/Chat';
 import { LikeButton } from '../components/LikeButton';
+import { MixFilters } from '../components/MixFilters';
 
 type Tab = 'queue' | 'people' | 'chat';
 const TABS: { id: Tab; label: string; icon?: LucideIcon }[] = [
@@ -109,7 +110,8 @@ function Station({ state, me }: { state: RadioState; me: User }) {
           </p>
           <h1>{state.room.name}</h1>
           <p className="muted small">
-            {state.stats.tracks} músicas na mistura · {state.stats.common} em comum · {state.members.length}{' '}
+            {state.stats.tracks}
+            {state.stats.tracks !== state.stats.total && ` de ${state.stats.total}`} músicas na mistura · {state.stats.common} em comum · {state.members.length}{' '}
             {state.members.length === 1 ? 'pessoa' : 'pessoas'}
           </p>
         </div>
@@ -118,6 +120,8 @@ function Station({ state, me }: { state: RadioState; me: User }) {
           Convidar
         </motion.button>
       </header>
+
+      <MixFilters state={state} me={me} />
 
       <div className="station__body">
         <section className="now">

@@ -53,6 +53,12 @@ Quando a faixa acaba, o servidor manda a próxima para todos ao mesmo tempo.
 - O coração já aparece cheio quando a música está nas suas curtidas, e a faixa salva entra na sua parte da mistura na próxima vez que a rádio reler as curtidas.
 - Precisa da permissão `user-library-modify`. Quem conectou o Spotify antes dessa versão vê um aviso com o botão **Reconectar** na primeira vez que tenta salvar.
 
+### 🎛️ Filtros da mistura
+- O dono da rádio escolhe o clima: **Tudo**, **Em comum** (só o que 2 ou mais amigos curtiram) e/ou uma **década** (Anos 80, Anos 2000…). Dá para combinar, tipo "em comum dos anos 2000".
+- As décadas aparecem conforme as curtidas da galera, com quantas músicas cada uma tem.
+- A música atual continua tocando e a fila é refeita na hora. Os outros veem qual filtro está valendo.
+- O filtro fica salvo com a rádio e volta depois de um restart. Se ninguém mais tiver músicas que passem nele, a rádio volta a tocar tudo.
+
 ### 🖥️ Web e app para PC
 O app de PC é uma casca leve em **Tauri 2**, que usa o WebView do próprio Windows em vez de embutir um navegador, e abre o seu servidor numa janela nativa. Publicou front novo no servidor, o app já está atualizado, sem reinstalar. A tela de abertura confere se o servidor está no ar e permite trocar o endereço.
 
@@ -62,7 +68,6 @@ Os tokens do Spotify de cada pessoa ficam no banco **criptografados com AES-256-
 ![Tela de login](docs/screenshots/login.jpg)
 
 ### 🗺️ Em breve
-- Filtros da mistura (só em comum, década, energia).
 - Atalhos de mídia e ícone na bandeja no app de PC.
 - Rodar várias instâncias do servidor (Redis ou lock no banco).
 

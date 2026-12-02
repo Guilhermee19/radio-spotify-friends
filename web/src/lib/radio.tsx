@@ -3,13 +3,18 @@ import { api } from './api';
 import { getSocket } from './socket';
 import { loadSpotifySdk, type SpotifyPlayer } from './spotify-sdk';
 import { useToast } from './toast';
-import type { ChatMessage, PlayMode, RadioState, Reaction } from './types';
+import type { ChatMessage, MixFilter, PlayMode, RadioState, Reaction } from './types';
 
 const CHAT_KEPT = 100;
 
 const CHAT_ERRORS: Record<string, string> = {
   too_fast: 'Calma! Espere um instante antes de mandar outra mensagem.',
   not_listening: 'Você saiu da rádio. Entre de novo para conversar.',
+};
+
+const FILTER_ERRORS: Record<string, string> = {
+  empty: 'Nenhuma música da galera passa nesse filtro.',
+  not_owner: 'Só quem criou a rádio muda a mistura.',
 };
 
 const REACTION_TTL_MS = 2600;
@@ -36,6 +41,7 @@ type RadioCtx = {
   reactions: Reaction[];
   chat: ChatMessage[];
   sendChat: (text: string) => Promise<boolean>;
+  setFilter: (filter: MixFilter) => void;
 };
 
 const Ctx = createContext<RadioCtx | null>(null);
@@ -236,13 +242,21 @@ export function RadioProvider({ children }: { children: ReactNode }) {
       }),
     [socket, toast],
   );
+  const setFilter = useCallback(
+    (filter: MixFilter) => {
+      socket.timeout(5000).emit('radio:filter', filter, (err: Error | null, r?: { ok?: boolean; error?: string }) => {
+        if (err || !r?.ok) toast(FILTER_ERRORS[r?.error || ''] || 'Não consegui trocar a mistura. Tente de novo.', 'error');
+      });
+    },
+    [socket, toast],
+  );
   const serverNow = useCallback(() => Date.now() + offset.current, []);
 
   useEffect(() => () => disconnectBrowser(), []);
 
   return (
     <Ctx.Provider
-      value={{ code, state, joinError, tune, leave, serverNow, mode, status, preferred, listen, stop, volume, setVolume, skip, react, reactions, chat, sendChat }}
+      value={{ code, state, joinError, tune, leave, serverNow, mode, status, preferred, listen, stop, volume, setVolume, skip, react, reactions, chat, sendChat, setFilter }}
     >
       {children}
     </Ctx.Provider>

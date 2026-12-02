@@ -36,6 +36,10 @@ export function mountSocket(io) {
       const result = radio ? radio.voteSkip(socket.data.userId) : { skipped: false };
       if (typeof ack === 'function') ack(result);
     });
+    socket.on('radio:filter', (filter, ack) => {
+      const result = radio ? radio.setFilter(socket.data.userId, filter) : { error: 'not_listening' };
+      if (typeof ack === 'function') ack(result);
+    });
     socket.on('radio:react', ({ emoji } = {}) => radio?.react(socket, emoji));
     socket.on('radio:chat', ({ text } = {}, ack) => {
       const result = radio ? radio.sendChat(socket, text) : { error: 'not_listening' };

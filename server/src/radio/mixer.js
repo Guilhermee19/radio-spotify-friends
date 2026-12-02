@@ -29,20 +29,51 @@ class Deck {
 
 const COMMON_CHANCE = 0.25;
 
+/** Filtro da mistura: só as em comum e/ou uma década (1980 = anos 80). */
+export const NO_FILTER = Object.freeze({ common: false, decade: null });
+
+export function normalizeFilter(f) {
+  const decade = Number(f?.decade);
+  return {
+    common: Boolean(f?.common),
+    decade: Number.isInteger(decade) && decade % 10 === 0 && decade >= 1900 && decade <= 2100 ? decade : null,
+  };
+}
+
+export const decadeOf = (track) => (track.year ? Math.floor(track.year / 10) * 10 : null);
+
 export class Mixer {
-  /** @param {Map<string, Array>} likedByUser userId -> tracks */
-  constructor(likedByUser) {
-    this.tracks = new Map(); // id -> { track, likedBy: Set }
+  /**
+   * @param {Map<string, Array>} likedByUser userId -> tracks
+   * @param {{ common: boolean, decade: number|null }} filter
+   */
+  constructor(likedByUser, filter = NO_FILTER) {
+    this.filter = normalizeFilter(filter);
+    const all = new Map(); // id -> { track, likedBy: Set }
     for (const [userId, tracks] of likedByUser) {
       for (const t of tracks) {
-        const entry = this.tracks.get(t.id) || { track: t, likedBy: new Set() };
+        const entry = all.get(t.id) || { track: t, likedBy: new Set() };
         entry.likedBy.add(userId);
-        this.tracks.set(t.id, entry);
+        all.set(t.id, entry);
       }
     }
+
+    // Décadas de tudo que existe (sem filtro), para o front mostrar as opções.
+    this.decades = {};
+    for (const { track } of all.values()) {
+      const d = decadeOf(track);
+      if (d) this.decades[d] = (this.decades[d] || 0) + 1;
+    }
+    this.totalSize = all.size;
+
+    const { common: onlyCommon, decade } = this.filter;
+    const passes = (e) => (!onlyCommon || e.likedBy.size > 1) && (!decade || decadeOf(e.track) === decade);
+    this.tracks = new Map([...all].filter(([, e]) => passes(e)));
+
     this.decks = [...likedByUser]
-      .filter(([, tracks]) => tracks.length)
-      .map(([userId, tracks]) => ({ userId, deck: new Deck(tracks.map((t) => t.id)) }));
+      .map(([userId, tracks]) => ({ userId, ids: tracks.filter((t) => this.tracks.has(t.id)).map((t) => t.id) }))
+      .filter((d) => d.ids.length)
+      .map(({ userId, ids }) => ({ userId, deck: new Deck(ids) }));
     const common = [...this.tracks.values()].filter((e) => e.likedBy.size > 1).map((e) => e.track.id);
     this.commonDeck = common.length ? new Deck(common) : null;
     this.turn = 0;

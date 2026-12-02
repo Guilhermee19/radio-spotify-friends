@@ -1,4 +1,4 @@
-import { Mixer } from './mixer.js';
+import { Mixer, NO_FILTER, normalizeFilter } from './mixer.js';
 import { store } from '../store/index.js';
 import { getLikedTracks, play } from '../spotify.js';
 import { publicUser } from '../auth.js';
@@ -50,6 +50,8 @@ export class Radio {
     this.restored = false;
     this.chat = []; // últimas CHAT_KEPT mensagens { id, userId, text, at, trackId }
     this.chatPersistTimer = null;
+    this.liked = new Map(); // userId -> curtidas (sem filtro), para refazer a mistura sem ir ao Spotify
+    this.filter = NO_FILTER;
   }
 
   async load({ force = false } = {}) {
@@ -59,16 +61,22 @@ export class Radio {
       const users = await store.getUsers(ids);
       const liked = new Map();
       await Promise.all(users.map(async (u) => liked.set(u.id, await likedFor(u.id, force))));
-      this.mixer = new Mixer(liked);
+      this.liked = liked;
       this.members = users.map((u) => ({ ...publicUser(u), likedCount: liked.get(u.id)?.length || 0 }));
 
-      // Na primeira carga, retoma o estado salvo (fila incluída). Nas seguintes
-      // (membro novo, refresh de 6h), refaz a fila para a mistura nova valer já.
+      // Na primeira carga, retoma o estado salvo (fila e filtro incluídos). Nas
+      // seguintes (membro novo, refresh de 6h), refaz a fila para a mistura nova valer já.
       if (!this.restored) {
         this.restored = true;
         await this.restore();
       } else {
         this.queue = [];
+      }
+      this.mixer = new Mixer(liked, this.filter);
+      // Filtro salvo que não acha mais nada (ex.: quem tinha as músicas saiu): volta a tocar tudo.
+      if (!this.mixer.size && this.mixer.totalSize) {
+        this.filter = NO_FILTER;
+        this.mixer = new Mixer(liked);
       }
       this.fillQueue();
       if (!this.current) this.advance();
@@ -100,6 +108,7 @@ export class Radio {
     this.queue = queue;
     this.history = history;
     this.chat = Array.isArray(saved.chat) ? saved.chat.slice(-CHAT_KEPT) : [];
+    this.filter = normalizeFilter(saved.filter);
     if (current) {
       this.current = current;
       this.scheduleNext();
@@ -116,7 +125,28 @@ export class Radio {
   persist() {
     clearTimeout(this.chatPersistTimer);
     this.chatPersistTimer = null;
-    saveRadioState(this.room.id, { current: this.current, queue: this.queue, history: this.history, chat: this.chat });
+    saveRadioState(this.room.id, { current: this.current, queue: this.queue, history: this.history, chat: this.chat, filter: this.filter });
+  }
+
+  /**
+   * Troca o filtro da mistura (só o dono). A música atual continua; a fila é refeita.
+   * Devolve { ok } ou { error } para o ack do socket.
+   */
+  setFilter(userId, raw) {
+    if (userId !== this.room.owner_id) return { error: 'not_owner' };
+    const filter = normalizeFilter(raw);
+    const mixer = new Mixer(this.liked, filter);
+    if (!mixer.size) return { error: 'empty' };
+    this.filter = filter;
+    this.mixer = mixer;
+    this.queue = [];
+    this.fillQueue();
+    if (!this.current) this.advance();
+    else {
+      this.persist();
+      this.broadcast();
+    }
+    return { ok: true };
   }
 
   advance() {
@@ -267,7 +297,13 @@ export class Radio {
       current: this.current,
       queue: this.queue.slice(0, 15),
       members: this.members.map((m) => ({ ...m, online: listening.has(m.id), mode: listening.get(m.id) || null })),
-      stats: { tracks: this.mixer.size, common: this.mixer.commonCount },
+      stats: {
+        tracks: this.mixer.size,
+        total: this.mixer.totalSize,
+        common: this.mixer.commonCount,
+        decades: this.mixer.decades,
+      },
+      filter: this.filter,
       skip: { votes: [...this.skipVotes], needed: this.skipsNeeded() },
       reactions: REACTIONS,
       loading: Boolean(this.loading),

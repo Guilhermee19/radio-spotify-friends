@@ -96,6 +96,7 @@ function toTrack(t) {
     album: t.album?.name,
     image: t.album?.images?.[0]?.url || null,
     durationMs: t.duration_ms,
+    year: Number.parseInt(t.album?.release_date, 10) || null, // '1987-05-01' ou '1987'
   };
 }
 

@@ -52,9 +52,9 @@ export async function loadRadioState(roomId) {
   }
 }
 
-export async function saveRadioState(roomId, { current, queue, history, chat = [] }) {
+export async function saveRadioState(roomId, { current, queue, history, chat = [], filter = null }) {
   try {
-    await store.saveRadioState(roomId, { current, queue, history: history.slice(-HISTORY_KEPT), chat });
+    await store.saveRadioState(roomId, { current, queue, history: history.slice(-HISTORY_KEPT), chat, filter });
   } catch (e) {
     warn('salvar', e);
   }

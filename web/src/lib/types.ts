@@ -18,7 +18,8 @@ export type RadioState = {
   current: (Track & { startedAt: number }) | null;
   queue: Track[];
   members: Member[];
-  stats: { tracks: number; common: number };
+  stats: { tracks: number; total: number; common: number; decades: Record<string, number> };
+  filter: MixFilter;
   skip: { votes: string[]; needed: number };
   reactions: string[];
   loading: boolean;
@@ -38,6 +39,9 @@ export type RoomSummary = {
 export type Reaction = { id: string; userId: string; emoji: string; trackId: string | null };
 
 export type ChatMessage = { id: string; userId: string; text: string; at: number; trackId: string | null };
+
+/** Filtro da mistura: só as em comum e/ou uma década (1980 = anos 80). */
+export type MixFilter = { common: boolean; decade: number | null };
 
 export type PlayMode = 'off' | 'browser' | 'connect';
 
