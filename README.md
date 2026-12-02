@@ -168,7 +168,6 @@ Os tokens do Spotify de cada pessoa ficam no banco criptografados com AES-256-GC
 
 - Redis (ou lock no banco) para rodar várias instâncias do servidor.
 - Rotação da `TOKEN_ENCRYPTION_KEY` (o formato `enc:v1:` já reserva espaço para uma v2).
-
 - Filtros de mistura (energia, década, só em comum), usando gêneros dos artistas.
 - Histórico "tocou na rádio" e "salvar nas minhas curtidas" com um clique.
 - Atalhos de mídia e ícone na bandeja do sistema no app desktop.
