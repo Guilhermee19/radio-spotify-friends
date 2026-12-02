@@ -5,3 +5,4 @@ server/data/
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
 *.log
+*.tsbuildinfo

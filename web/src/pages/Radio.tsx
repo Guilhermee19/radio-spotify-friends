@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
-import { Check, Heart, Link2, Loader2, SkipForward, Users } from 'lucide-react';
+import { Check, Heart, Link2, Loader2, Users } from 'lucide-react';
+import { FloatingReactions, ReactionBar, SkipButton } from '../components/Reactions';
 import { Avatar, AvatarStack, Cover, Equalizer, Logo, likedByNames } from '../components/bits';
 import { ListenButton, Progress } from '../components/PlayerBar';
 import { useRadio } from '../lib/radio';
@@ -76,13 +77,11 @@ function Invite({ room, joining, onJoin }: { room: RoomSummary; joining: boolean
 }
 
 function Station({ state, me }: { state: RadioState; me: User }) {
-  const { skip } = useRadio();
   const toast = useToast();
   const [tab, setTab] = useState<'queue' | 'people'>('queue');
   const [copied, setCopied] = useState(false);
   const cur = state.current;
   const likers = cur ? likedByNames(cur.likedBy, state.members) : [];
-  const isOwner = state.room.ownerId === me.id;
 
   const copyInvite = async () => {
     await navigator.clipboard.writeText(`${location.origin}/r/${state.room.code}`);
@@ -115,6 +114,7 @@ function Station({ state, me }: { state: RadioState; me: User }) {
           <div className="now__art">
             <Cover src={cur?.image} alt={cur?.album || ''} className="cover--xl" />
             {cur?.image && <div className="now__glow" style={{ backgroundImage: `url(${cur.image})` }} />}
+            <FloatingReactions members={state.members} />
           </div>
 
           <AnimatePresence mode="wait">
@@ -153,12 +153,9 @@ function Station({ state, me }: { state: RadioState; me: User }) {
 
           <div className="now__controls">
             <ListenButton big />
-            {isOwner && (
-              <motion.button className="icon-btn icon-btn--lg" onClick={skip} whileTap={{ scale: 0.9 }} aria-label="Pular música">
-                <SkipForward size={20} />
-              </motion.button>
-            )}
+            {cur && <SkipButton state={state} me={me} />}
           </div>
+          {cur && <ReactionBar emojis={state.reactions} />}
           {!me.premium && (
             <p className="hint">Sua conta não é Premium: dá para acompanhar a rádio, mas o Spotify só deixa tocar sincronizado no Premium.</p>
           )}

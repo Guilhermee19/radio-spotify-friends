@@ -15,6 +15,7 @@ radio-spotify-friends/
 2. Alguém cria uma rádio e manda o link `/r/<código>`. Quem entra adiciona as próprias curtidas na mistura.
 3. O **servidor** é o dono do relógio: ele sabe qual faixa está tocando e desde quando. A rádio continua tocando mesmo com todo mundo offline.
 4. Quem aperta **Ouvir junto** recebe a faixa atual, já na posição certa. Quando a faixa acaba, o servidor manda a próxima para todos.
+5. Quem está na rádio vota para pular (maioria de quem está online; o dono pula na hora) e manda reações em emoji que sobem na capa para todo mundo.
 
 Duas formas de tocar (o usuário escolhe no ícone de saída da barra de player):
 
@@ -147,7 +148,7 @@ alter table public.room_members enable row level security;
 
 - Persistir o estado da rádio (faixa + `startedAt`) para sobreviver a restart; Redis se for escalar para várias instâncias.
 - Criptografar `access_token`/`refresh_token` no banco.
-- Votação para pular, reações em tempo real, chat da rádio.
+- Chat da rádio.
 - Filtros de mistura (energia, década, só em comum), usando gêneros dos artistas.
 - Histórico "tocou na rádio" e "salvar nas minhas curtidas" com um clique.
 - Atalhos de mídia e ícone na bandeja do sistema no app desktop.

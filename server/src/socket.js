@@ -32,7 +32,11 @@ export function mountSocket(io) {
     socket.on('radio:leave', leave);
     socket.on('player:mode', (payload = {}) => radio?.setMode(socket, payload));
     socket.on('player:resync', () => radio?.resync(socket));
-    socket.on('radio:skip', (ack) => ack?.({ ok: radio ? radio.skip(socket.data.userId) : false }));
+    socket.on('radio:skip', (ack) => {
+      const result = radio ? radio.voteSkip(socket.data.userId) : { skipped: false };
+      if (typeof ack === 'function') ack(result);
+    });
+    socket.on('radio:react', ({ emoji } = {}) => radio?.react(socket, emoji));
     socket.on('disconnect', leave);
   });
 }
