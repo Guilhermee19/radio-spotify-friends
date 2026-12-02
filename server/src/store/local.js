@@ -2,7 +2,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const file = path.resolve('data/db.json');
+// LOCAL_DB_FILE permite apontar para outro arquivo (os testes usam um temporário).
+const file = path.resolve(process.env.LOCAL_DB_FILE || 'data/db.json');
 let db = { users: {}, rooms: {}, members: [] };
 
 if (fs.existsSync(file)) db = JSON.parse(fs.readFileSync(file, 'utf8'));
