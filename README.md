@@ -139,6 +139,10 @@ Pré-requisitos:
 
 **2. Suba o servidor e o front**
 
+> **No Windows, o atalho é dar dois cliques em [`rodar-local.bat`](rodar-local.bat).** Ele confere o Node, cria o `server/.env` se faltar (e avisa se as credenciais do Spotify estiverem vazias), instala as dependências na primeira vez, confere se as portas 4000 e 5173 estão livres, roda os testes, sobe servidor e front em janelas próprias e abre o navegador. Para parar tudo, aperte qualquer tecla na janela do script.
+
+Ou, manualmente:
+
 ```bash
 # Clonar o repositório
 git clone https://github.com/Guilhermee19/radio-spotify-friends.git
