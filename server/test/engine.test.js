@@ -129,3 +129,38 @@ test('chat: guarda só as últimas 50 e quem entra recebe o histórico', () => {
   const history = newcomer.sent.find(([e]) => e === 'radio:chat:history');
   assert.equal(history[1].length, 50);
 });
+
+// ---------- filtros da mistura ----------
+
+function radioWithLibrary() {
+  const { radio, broadcasts } = makeRadio([['a', 'dono'], ['b', 'ana']]);
+  radio.liked = new Map([
+    ['dono', [{ ...track('o80'), year: 1984 }, { ...track('o00'), year: 2004 }]],
+    ['ana', [{ ...track('a80'), year: 1989 }, { ...track('o00'), year: 2004 }]],
+  ]);
+  return { radio, broadcasts };
+}
+
+test('só o dono troca o filtro', () => {
+  const { radio } = radioWithLibrary();
+  assert.deepEqual(radio.setFilter('ana', { decade: 1980 }), { error: 'not_owner' });
+  assert.deepEqual(radio.filter, { common: false, decade: null });
+});
+
+test('trocar o filtro refaz a fila e mantém a música atual', () => {
+  const { radio, broadcasts } = radioWithLibrary();
+  const playing = radio.current.id;
+  assert.deepEqual(radio.setFilter('dono', { decade: 1980 }), { ok: true });
+  assert.equal(radio.current.id, playing);
+  assert.ok(radio.queue.length > 0);
+  assert.ok(radio.queue.every((t) => ['o80', 'a80'].includes(t.id)));
+  const last = broadcasts.at(-1);
+  assert.equal(last[0], 'radio:state');
+  assert.deepEqual(last[1].filter, { common: false, decade: 1980 });
+});
+
+test('recusa filtro que deixaria a rádio sem música', () => {
+  const { radio } = radioWithLibrary();
+  assert.deepEqual(radio.setFilter('dono', { decade: 1960 }), { error: 'empty' });
+  assert.deepEqual(radio.filter, { common: false, decade: null });
+});
