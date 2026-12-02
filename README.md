@@ -83,6 +83,7 @@ cd ../server && npm ci --omit=dev
 #   APP_URL=https://radio.seudominio.com
 #   SPOTIFY_REDIRECT_URI=https://radio.seudominio.com/auth/callback
 #   SESSION_SECRET=<string longa aleatória>
+#   TOKEN_ENCRYPTION_KEY=<32 bytes em base64, ver server/.env.example>
 #   SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY
 npm start   # use pm2 ou systemd para manter de pé
 ```
@@ -150,6 +151,10 @@ alter table public.radio_state enable row level security;
 
 A cada troca de faixa o servidor salva a faixa atual, o momento em que ela começou e a fila. Ao subir de novo, ele "avança o relógio" pela fila salva pelo tempo em que ficou fora. Se caiu às 14:00 e voltou às 14:07, a rádio volta na faixa que estaria tocando às 14:07, no segundo certo, como se nunca tivesse parado.
 
+## Segurança dos tokens
+
+Os tokens do Spotify de cada pessoa ficam no banco criptografados com AES-256-GCM, usando a `TOKEN_ENCRYPTION_KEY` do `.env`. Tokens antigos, gravados em texto puro, continuam funcionando e são criptografados na próxima renovação (em até 1h de uso). **Não perca a chave:** sem ela os tokens salvos não abrem, e cada pessoa precisa entrar com o Spotify de novo.
+
 ## Limites do Spotify (importante)
 
 - **Premium**: tocar pelo SDK ou controlar o player via API só funciona para contas Premium. Quem é Free entra, vê a rádio e contribui com as curtidas, mas não toca sincronizado.
@@ -161,7 +166,7 @@ A cada troca de faixa o servidor salva a faixa atual, o momento em que ela come�
 ## Próximos passos sugeridos
 
 - Redis (ou lock no banco) para rodar várias instâncias do servidor.
-- Criptografar `access_token`/`refresh_token` no banco.
+- Rotação da `TOKEN_ENCRYPTION_KEY` (o formato `enc:v1:` já reserva espaço para uma v2).
 - Chat da rádio.
 - Filtros de mistura (energia, década, só em comum), usando gêneros dos artistas.
 - Histórico "tocou na rádio" e "salvar nas minhas curtidas" com um clique.
