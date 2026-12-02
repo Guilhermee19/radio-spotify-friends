@@ -14,6 +14,11 @@ const CHAT_COOLDOWN_MS = 700;
 const CHAT_PERSIST_DELAY_MS = 3000;
 const likedCache = new Map(); // userId -> { tracks, fetchedAt }
 
+/** Descarta as curtidas em cache de alguém (ex.: salvou uma música agora). */
+export function forgetLiked(userId) {
+  likedCache.delete(userId);
+}
+
 async function likedFor(userId, force = false) {
   const cached = likedCache.get(userId);
   if (!force && cached && Date.now() - cached.fetchedAt < LIKED_TTL) return cached.tracks;

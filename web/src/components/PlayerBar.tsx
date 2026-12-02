@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Headphones, Laptop, MonitorSpeaker, Radio, Square, Volume1, Volume2, VolumeX } from 'lucide-react';
 import { Cover, Equalizer } from './bits';
+import { LikeButton } from './LikeButton';
 import { fmt, useProgress, useRadio } from '../lib/radio';
 import { api } from '../lib/api';
 import type { Device } from '../lib/types';
@@ -152,6 +153,7 @@ export function PlayerBar() {
           exit={{ y: 120, opacity: 0 }}
           transition={{ type: 'spring', stiffness: 260, damping: 30 }}
         >
+          <div className="player-bar__left">
           <Link to={`/r/${code}`} className="player-bar__track">
             <Cover src={cur?.image} alt={cur?.album || ''} className="cover--sm" />
             <span className="player-bar__meta">
@@ -170,6 +172,8 @@ export function PlayerBar() {
             </span>
             {mode !== 'off' && <Equalizer />}
           </Link>
+          <LikeButton trackId={cur?.id} size={18} />
+          </div>
 
           <div className="player-bar__center">
             <ListenButton />

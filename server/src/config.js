@@ -17,6 +17,7 @@ export const config = {
       'streaming',
       'user-read-playback-state',
       'user-modify-playback-state',
+      'user-library-modify', // "salvar nas minhas curtidas"
     ],
   },
   supabase: {
