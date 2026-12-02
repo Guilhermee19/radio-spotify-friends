@@ -80,6 +80,7 @@ Os tokens do Spotify de cada pessoa ficam no banco **criptografados com AES-256-
 | Banco | [Supabase](https://supabase.com/) (Postgres) ou arquivo JSON local em dev |
 | Sessão e segurança | [jsonwebtoken](https://github.com/auth0/node-jsonwebtoken), AES-256-GCM do `node:crypto` |
 | App de PC | [Tauri 2](https://tauri.app/) (Rust + WebView2) |
+| Qualidade | `node --test` no servidor, `tsc` no build do front e [GitHub Actions](https://github.com/features/actions) em todo PR |
 
 ---
 
@@ -191,6 +192,7 @@ Ficam em `server/.env` (modelo em [`server/.env.example`](server/.env.example)):
 | Comando | Descrição |
 | --- | --- |
 | `npm start` (em `server/`) | Sobe o servidor sem o modo watch, como em produção |
+| `npm test` (em `server/`) | Testes do servidor com `node --test`: mistura, votação, reações, chat, retomada e criptografia |
 | `npm run build` (em `web/`) | Checa os tipos e gera o front de produção em `web/dist/`, que o servidor entrega |
 | `npm run preview` (em `web/`) | Serve o build do front localmente |
 | `npm run build` (em `desktop/`) | Gera o instalador `.exe`/`.msi` em `desktop/src-tauri/target/release/bundle/` |
