@@ -16,14 +16,14 @@ class Deck {
     this.cards = shuffle(ids);
   }
 
+  /** Próxima carta não bloqueada, ou null se todas estão bloqueadas agora. */
   draw(isBlocked) {
     for (let tries = 0; tries < this.ids.length; tries++) {
       if (!this.cards.length) this.cards = shuffle(this.ids);
       const id = this.cards.pop();
       if (!isBlocked(id)) return id;
     }
-    if (!this.cards.length) this.cards = shuffle(this.ids);
-    return this.cards.pop() ?? null;
+    return null;
   }
 }
 
@@ -62,13 +62,20 @@ export class Mixer {
     // Com poucas músicas na rádio não dá para evitar repetição.
     const blocked = (id) => recent.has(id) && recent.size < this.size;
 
+    // Ordem de tentativa: às vezes as em comum, depois a pessoa da vez e, se as
+    // curtidas dela já tocaram todas há pouco, as próximas pessoas da roda.
+    const order = [];
+    if (this.commonDeck && Math.random() < COMMON_CHANCE) order.push(this.commonDeck);
+    for (let k = 0; k < this.decks.length; k++) order.push(this.decks[(this.turn + k) % this.decks.length].deck);
+    this.turn++;
+
     let id = null;
-    if (this.commonDeck && Math.random() < COMMON_CHANCE) id = this.commonDeck.draw(blocked);
-    if (!id) {
-      const { deck } = this.decks[this.turn % this.decks.length];
-      this.turn++;
+    for (const deck of order) {
       id = deck.draw(blocked);
+      if (id) break;
     }
+    // Tudo tocou há pouco (rádio pequena): aí sim repete.
+    if (!id) id = order[order.length - 1].draw(() => false);
     const entry = this.tracks.get(id);
     return entry ? { ...entry.track, likedBy: [...entry.likedBy] } : null;
   }
