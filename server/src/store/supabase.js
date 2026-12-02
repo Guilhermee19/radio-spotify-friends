@@ -17,7 +17,12 @@ export const supabaseStore = {
     return check(await sb.from('users').select('*').eq('id', id).maybeSingle());
   },
   async upsertUser(user) {
-    return check(await sb.from('users').upsert(user).select().single());
+    // Atualização parcial (ex.: só tokens renovados) precisa de UPDATE: no upsert o
+    // Postgres valida os NOT NULL da linha inteira antes de resolver o conflito.
+    const query = user.display_name
+      ? sb.from('users').upsert(user)
+      : sb.from('users').update(user).eq('id', user.id);
+    return check(await query.select().single());
   },
   async getUsers(ids) {
     if (!ids.length) return [];
