@@ -40,6 +40,8 @@ export function RadioPage({ me, library, onImport, onJoined }: PageProps) {
       .catch((e) => e instanceof ApiError && e.status === 404 && setMissing(true));
   }, [code, tune]);
 
+  const needsImport = me.account === 'google' && library !== null && !library.count;
+
   const join = async () => {
     setJoining(true);
     try {
@@ -47,6 +49,8 @@ export function RadioPage({ me, library, onImport, onJoined }: PageProps) {
       setRoom((r) => r && { ...r, isMember: true });
       tune(code);
       onJoined();
+      // Conta Google sem curtidas importadas: sem isso as músicas dela não entram na mistura.
+      if (needsImport) onImport();
     } finally {
       setJoining(false);
     }
@@ -54,7 +58,7 @@ export function RadioPage({ me, library, onImport, onJoined }: PageProps) {
 
   if (missing) return <Center>Essa rádio não existe (ou o link está errado).</Center>;
   if (!room) return <Center><Loader2 className="spin" /></Center>;
-  if (!room.isMember) return <Invite room={room} joining={joining} onJoin={join} />;
+  if (!room.isMember) return <Invite room={room} joining={joining} needsImport={needsImport} onJoin={join} />;
   if (!state || active !== code) return <Center><Loader2 className="spin" /></Center>;
   return <Station state={state} me={me} library={library} onImport={onImport} />;
 }
@@ -63,7 +67,9 @@ function Center({ children }: { children: React.ReactNode }) {
   return <div className="page center muted">{children}</div>;
 }
 
-function Invite({ room, joining, onJoin }: { room: RoomSummary; joining: boolean; onJoin: () => void }) {
+type InviteProps = { room: RoomSummary; joining: boolean; needsImport: boolean; onJoin: () => void };
+
+function Invite({ room, joining, needsImport, onJoin }: InviteProps) {
   return (
     <div className="page center">
       <motion.div
@@ -77,7 +83,9 @@ function Invite({ room, joining, onJoin }: { room: RoomSummary; joining: boolean
         <h1>{room.name}</h1>
         <AvatarStack users={room.members} max={6} size={32} />
         <p className="muted">
-          Ao entrar, suas músicas curtidas no Spotify entram na mistura da rádio.
+          {needsImport
+            ? 'Ao entrar, você traz suas curtidas do Spotify (leva 1 minuto) e elas entram na mistura da rádio.'
+            : 'Ao entrar, suas músicas curtidas no Spotify entram na mistura da rádio.'}
         </p>
         <motion.button className="btn btn--primary" onClick={onJoin} disabled={joining} whileTap={{ scale: 0.97 }}>
           {joining ? <Loader2 size={18} className="spin" /> : <Heart size={18} />}
@@ -122,6 +130,19 @@ function Station({ state, me, library, onImport }: { state: RadioState; me: User
           Convidar
         </motion.button>
       </header>
+
+      {me.account === 'google' && library && !library.count && (
+        <button className="library-card library-card--alert glass" onClick={onImport}>
+          <span className="action-card__icon action-card__icon--alt">
+            <Music size={22} />
+          </span>
+          <span>
+            <strong>Suas músicas ainda não estão na mistura</strong>
+            <small>Traga suas curtidas do Spotify para a rádio tocar as suas também. Leva 1 minuto.</small>
+          </span>
+          <span className="library-card__cta">Importar</span>
+        </button>
+      )}
 
       <MixFilters state={state} me={me} />
 
@@ -177,11 +198,6 @@ function Station({ state, me, library, onImport }: { state: RadioState; me: User
             {cur && <SkipButton state={state} me={me} />}
           </div>
           {cur && <ReactionBar emojis={state.reactions} />}
-          {me.account === 'google' && library && !library.count && (
-            <button className="hint hint--action" onClick={onImport}>
-              <Music size={14} /> Suas músicas ainda não estão na mistura. <u>Importar curtidas do Spotify</u>
-            </button>
-          )}
           {me.account === 'spotify' && !me.premium && (
             <p className="hint">Sua conta não é Premium: dá para acompanhar a rádio, mas o Spotify só deixa tocar sincronizado no Premium.</p>
           )}
