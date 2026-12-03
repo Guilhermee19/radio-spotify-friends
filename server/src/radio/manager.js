@@ -23,6 +23,24 @@ export function removeRadio(code) {
   radios.delete(code);
 }
 
+/**
+ * Tira alguém da rádio. Se não sobrar ninguém, a rádio é apagada; se quem saiu era o dono,
+ * a rádio passa para o membro mais antigo. Devolve { deleted }.
+ */
+export async function leaveRoom(room, userId) {
+  await store.removeMember(room.id, userId);
+  const rest = await store.listMemberIds(room.id);
+  if (!rest.length) {
+    removeRadio(room.code);
+    await store.deleteRoom(room.id);
+    return { deleted: true };
+  }
+  const newOwner = room.owner_id === userId ? rest[0] : null;
+  if (newOwner) await store.setRoomOwner(room.id, newOwner);
+  await getRadio({ ...room, owner_id: newOwner || room.owner_id }).removeMember(userId, newOwner);
+  return { deleted: false };
+}
+
 export function findRadio(code) {
   return radios.get(code) || null;
 }

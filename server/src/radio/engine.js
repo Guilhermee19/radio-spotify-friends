@@ -339,6 +339,16 @@ export class Radio {
     this.io.to(this.channel).emit('radio:state', this.snapshot());
   }
 
+  /** Alguém saiu da rádio: deixa de ouvir em todos os aparelhos e a mistura é refeita sem as curtidas dela. */
+  async removeMember(userId, newOwnerId) {
+    if (newOwnerId) this.room.owner_id = newOwnerId;
+    for (const l of [...this.listeners.values()]) {
+      if (l.userId === userId) this.removeListener(l.socket);
+    }
+    this.skipVotes.delete(userId);
+    await this.load();
+  }
+
   /** Tira a rádio do ar (o dono apagou): para o relógio, avisa quem está ouvindo e não grava mais nada. */
   shutdown() {
     this.deleted = true;

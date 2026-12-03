@@ -48,8 +48,14 @@ export const supabaseStore = {
         .upsert({ room_id: roomId, user_id: userId }, { onConflict: 'room_id,user_id', ignoreDuplicates: true }),
     );
   },
+  async removeMember(roomId, userId) {
+    check(await sb.from('room_members').delete().eq('room_id', roomId).eq('user_id', userId));
+  },
+  async setRoomOwner(roomId, userId) {
+    check(await sb.from('rooms').update({ owner_id: userId }).eq('id', roomId));
+  },
   async listMemberIds(roomId) {
-    const rows = check(await sb.from('room_members').select('user_id').eq('room_id', roomId));
+    const rows = check(await sb.from('room_members').select('user_id').eq('room_id', roomId).order('joined_at'));
     return rows.map((r) => r.user_id);
   },
   async deleteRoom(roomId) {

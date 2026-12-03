@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
-import { Check, Heart, Link2, Loader2, MessageCircle, Music, Trash2, Users, X, type LucideIcon } from 'lucide-react';
+import { Check, Heart, Link2, Loader2, LogOut, MessageCircle, Music, Trash2, Users, X, type LucideIcon } from 'lucide-react';
 import { FloatingReactions, ReactionBar, SkipButton } from '../components/Reactions';
 import { Chat, UnreadBadge, useUnread } from '../components/Chat';
 import { LikeButton } from '../components/LikeButton';
@@ -100,8 +100,19 @@ type StationProps = { state: RadioState; me: User; library: Library | null; onIm
 
 function Station({ state, me, library, onImport, onDeleted }: StationProps) {
   const toast = useToast();
-  const [deleting, setDeleting] = useState(false);
+  const [confirming, setConfirming] = useState<'delete' | 'leave' | null>(null);
+  const { deleteRadio, leaveRadio } = useRadio();
   const isOwner = state.room.ownerId === me.id;
+  const others = state.members.filter((m) => m.id !== me.id);
+  const name = state.room.name;
+  const closeConfirm = useCallback(() => setConfirming(null), []);
+
+  // Quem sai por último apaga a rádio; o dono que sai passa a rádio para quem entrou primeiro.
+  const leaveText = !others.length
+    ? 'Você é a última pessoa aqui: ao sair, a rádio é apagada e o chat vai junto.'
+    : `Suas músicas saem da mistura e, para voltar, você precisa de um novo convite.${
+        isOwner ? ` A rádio passa para ${others[0].name.split(' ')[0]}.` : ''
+      }`;
   const [tab, setTab] = useState<Tab>('queue');
   const unread = useUnread(tab === 'chat', me.id);
   const [copied, setCopied] = useState(false);
@@ -134,8 +145,11 @@ function Station({ state, me, library, onImport, onDeleted }: StationProps) {
             {copied ? <Check size={16} /> : <Link2 size={16} />}
             Convidar
           </motion.button>
+          <button className="icon-btn icon-btn--danger" onClick={() => setConfirming('leave')} aria-label="Sair da rádio" title="Sair da rádio">
+            <LogOut size={18} />
+          </button>
           {isOwner && (
-            <button className="icon-btn icon-btn--danger" onClick={() => setDeleting(true)} aria-label="Apagar rádio" title="Apagar rádio">
+            <button className="icon-btn icon-btn--danger" onClick={() => setConfirming('delete')} aria-label="Apagar rádio" title="Apagar rádio">
               <Trash2 size={18} />
             </button>
           )}
@@ -236,7 +250,32 @@ function Station({ state, me, library, onImport, onDeleted }: StationProps) {
           </div>
         </section>
       </div>
-      <DeleteRadio open={deleting} name={state.room.name} code={state.room.code} onClose={() => setDeleting(false)} onDeleted={onDeleted} />
+      <ConfirmDialog
+        open={confirming === 'delete'}
+        title={`Apagar "${name}"?`}
+        text="A rádio sai do ar para todo mundo, o link de convite para de funcionar e o chat é apagado. Não dá para desfazer."
+        confirmLabel="Apagar rádio"
+        icon={Trash2}
+        onClose={closeConfirm}
+        onConfirm={async () => {
+          await deleteRadio(state.room.code);
+          onDeleted();
+          toast(`A rádio "${name}" foi apagada.`, 'success');
+        }}
+      />
+      <ConfirmDialog
+        open={confirming === 'leave'}
+        title={`Sair de "${name}"?`}
+        text={leaveText}
+        confirmLabel={others.length ? 'Sair da rádio' : 'Sair e apagar'}
+        icon={LogOut}
+        onClose={closeConfirm}
+        onConfirm={async () => {
+          const { deleted } = await leaveRadio(state.room.code);
+          onDeleted();
+          toast(deleted ? `Você saiu e a rádio "${name}" foi apagada.` : `Você saiu da rádio "${name}".`, 'success');
+        }}
+      />
     </div>
   );
 }
@@ -298,27 +337,35 @@ function People({ members, ownerId }: { members: Member[]; ownerId: string }) {
   );
 }
 
-/** Confirmação para o dono apagar a rádio. Sai do ar para todo mundo e não tem volta. */
-function DeleteRadio({ open, name, code, onClose, onDeleted }: { open: boolean; name: string; code: string; onClose: () => void; onDeleted: () => void }) {
-  const { deleteRadio } = useRadio();
+type ConfirmProps = {
+  open: boolean;
+  title: string;
+  text: string;
+  confirmLabel: string;
+  icon: LucideIcon;
+  onConfirm: () => Promise<void>;
+  onClose: () => void;
+};
+
+/** Confirmação de uma ação sem volta (apagar ou sair da rádio). */
+function ConfirmDialog({ open, title, text, confirmLabel, icon: Icon, onConfirm, onClose }: ConfirmProps) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !busy && onClose();
+    setBusy(false);
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, busy, onClose]);
+  }, [open, onClose]);
 
   const confirm = async () => {
     setBusy(true);
     try {
-      await deleteRadio(code);
-      onDeleted();
-      toast(`A rádio "${name}" foi apagada.`, 'success');
+      await onConfirm();
     } catch {
-      toast('Não deu para apagar a rádio agora. Tente de novo.', 'error');
+      toast('Não deu agora. Tente de novo.', 'error');
       setBusy(false);
     }
   };
@@ -330,8 +377,8 @@ function DeleteRadio({ open, name, code, onClose, onDeleted }: { open: boolean; 
           <motion.div
             role="alertdialog"
             aria-modal="true"
-            aria-labelledby="delete-title"
-            aria-describedby="delete-text"
+            aria-labelledby="confirm-title"
+            aria-describedby="confirm-text"
             className="modal glass"
             onClick={(e) => e.stopPropagation()}
             initial={{ opacity: 0, scale: 0.92, y: 24 }}
@@ -342,17 +389,17 @@ function DeleteRadio({ open, name, code, onClose, onDeleted }: { open: boolean; 
             <button type="button" className="icon-btn modal__close" onClick={onClose} disabled={busy} aria-label="Fechar">
               <X size={18} />
             </button>
-            <h2 id="delete-title">Apagar "{name}"?</h2>
-            <p id="delete-text" className="muted small">
-              A rádio sai do ar para todo mundo, o link de convite para de funcionar e o chat é apagado. Não dá para desfazer.
+            <h2 id="confirm-title">{title}</h2>
+            <p id="confirm-text" className="muted small">
+              {text}
             </p>
             <div className="modal__actions">
               <button type="button" className="btn btn--ghost" onClick={onClose} disabled={busy}>
                 Cancelar
               </button>
               <button type="button" className="btn btn--danger" onClick={confirm} disabled={busy}>
-                {busy ? <Loader2 size={18} className="spin" /> : <Trash2 size={18} />}
-                Apagar rádio
+                {busy ? <Loader2 size={18} className="spin" /> : <Icon size={18} />}
+                {confirmLabel}
               </button>
             </div>
           </motion.div>
