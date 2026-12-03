@@ -52,6 +52,13 @@ export const supabaseStore = {
     const rows = check(await sb.from('room_members').select('user_id').eq('room_id', roomId));
     return rows.map((r) => r.user_id);
   },
+  async getUserTracks(userId) {
+    const row = check(await sb.from('user_tracks').select('tracks').eq('user_id', userId).maybeSingle());
+    return row?.tracks || null;
+  },
+  async setUserTracks(userId, tracks) {
+    check(await sb.from('user_tracks').upsert({ user_id: userId, tracks, updated_at: new Date().toISOString() }));
+  },
   async getRadioState(roomId) {
     const row = check(await sb.from('radio_state').select('state').eq('room_id', roomId).maybeSingle());
     return row?.state || null;

@@ -71,6 +71,20 @@ Troque `DEFAULT_SERVER` em `desktop/shell/index.html` pela URL de produção ant
 
 ---
 
+## Login com Google e player embutido
+
+No modo de desenvolvimento, o Spotify só deixa a Web API funcionar para até 5 contas cadastradas no painel. Para qualquer pessoa usar:
+
+- **Entrar:** login com Google (`/auth/google/login`), que pede só nome e foto (`openid profile`). O id do usuário fica `google:<sub>`.
+- **Curtidas:** a pessoa exporta do Spotify e envia o arquivo em **Suas curtidas do Spotify**. Serve o CSV do [Exportify](https://exportify.net), o `YourLibrary.json` da exportação de dados do Spotify ou links colados. O servidor acha os links das faixas (`library.js`) e busca nome, capa e duração com o token do próprio app (client credentials).
+- **Áudio:** o [player embutido do Spotify](https://developer.spotify.com/documentation/embeds/references/iframe-api) (`web/src/lib/embed.ts`) segue o relógio da rádio. Toca a faixa inteira para quem está logado no Spotify naquele navegador. Deslogado, toca 30 s de prévia e o app avisa.
+
+Contas Spotify (as 5 cadastradas) continuam funcionando como antes pelo `/auth/login`.
+
+**Configurar o Google:** no [Google Cloud Console](https://console.cloud.google.com/apis/credentials), crie um **ID do cliente OAuth** do tipo **Aplicativo da Web** e cadastre o redirect `https://SUA_API/auth/google/callback` (em dev, `http://127.0.0.1:4000/auth/google/callback`). Na **tela de consentimento**, publique o app ("Em produção"): com os escopos `openid profile`, não é preciso verificação. Preencha `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` e `GOOGLE_REDIRECT_URI` no `.env`.
+
+**Proxy:** o arquivo de curtidas pode ter alguns MB. No Nginx, use `client_max_body_size 16m;` no site da API.
+
 ## Banco de dados (Supabase)
 
 O servidor usa o Supabase quando `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` estão no `.env`. Crie as tabelas rodando este SQL **você mesmo** no SQL Editor do Supabase:
@@ -116,7 +130,24 @@ alter table public.room_members enable row level security;
 alter table public.radio_state  enable row level security;
 ```
 
-**Resultado esperado:** quatro tabelas em `public`, com RLS ligado e sem policies. Para conferir, suba o servidor e acesse `/api/health`: deve responder `"store":"supabase"`.
+Para o login com Google e as curtidas importadas, rode também:
+
+```sql
+-- Contas Google não têm tokens do Spotify
+alter table public.users alter column access_token drop not null;
+alter table public.users alter column refresh_token drop not null;
+alter table public.users alter column token_expires_at drop not null;
+
+-- Curtidas importadas por arquivo
+create table public.user_tracks (
+  user_id    text primary key references public.users(id) on delete cascade,
+  tracks     jsonb not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.user_tracks enable row level security;
+```
+
+**Resultado esperado:** cinco tabelas em `public`, com RLS ligado e sem policies. Para conferir, suba o servidor e acesse `/api/health`: deve responder `"store":"supabase"`.
 
 **Se der erro:** com `Supabase: ...` no log do login, confira se usou a **service role key** (não a anon) e se as tabelas estão no schema `public`. Sem a tabela `radio_state`, o app funciona, mas avisa no log e as rádios recomeçam do zero a cada restart.
 

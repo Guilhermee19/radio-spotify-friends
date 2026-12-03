@@ -21,6 +21,12 @@ export const config = {
       'user-library-modify', // "salvar nas minhas curtidas"
     ],
   },
+  // Login com Google: só identifica a pessoa (nome e foto). O áudio continua sendo do Spotify.
+  google: {
+    clientId: env.GOOGLE_CLIENT_ID || '',
+    clientSecret: env.GOOGLE_CLIENT_SECRET || '',
+    redirectUri: env.GOOGLE_REDIRECT_URI || 'http://127.0.0.1:4000/auth/google/callback',
+  },
   supabase: {
     url: env.SUPABASE_URL || '',
     serviceKey: env.SUPABASE_SERVICE_ROLE_KEY || '',
@@ -30,5 +36,11 @@ export const config = {
 export function assertSpotifyConfigured() {
   if (!config.spotify.clientId || !config.spotify.clientSecret) {
     throw new Error('SPOTIFY_CLIENT_ID / SPOTIFY_CLIENT_SECRET não configurados no server/.env');
+  }
+}
+
+export function assertGoogleConfigured() {
+  if (!config.google.clientId || !config.google.clientSecret) {
+    throw new Error('GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET não configurados no server/.env');
   }
 }

@@ -59,7 +59,7 @@ export function useLiked(trackId: string | null | undefined) {
         toast('Para salvar músicas, o Spotify precisa de uma permissão nova. É só reconectar uma vez.', 'info', {
           label: 'Reconectar',
           onClick: () => {
-            window.location.href = loginUrl();
+            window.location.href = loginUrl('spotify');
           },
         });
       } else {

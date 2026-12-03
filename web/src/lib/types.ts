@@ -1,4 +1,9 @@
-export type User = { id: string; name: string; avatar: string | null; premium: boolean };
+/** 'google': curtidas importadas por arquivo e áudio pelo player embutido do Spotify. */
+export type Account = 'spotify' | 'google';
+
+export type User = { id: string; name: string; avatar: string | null; premium: boolean; account: Account };
+
+export type Library = { count: number; importing: boolean; error: string | null };
 
 export type Track = {
   id: string;
@@ -43,6 +48,6 @@ export type ChatMessage = { id: string; userId: string; text: string; at: number
 /** Filtro da mistura: só as em comum e/ou uma década (1980 = anos 80). */
 export type MixFilter = { common: boolean; decade: number | null };
 
-export type PlayMode = 'off' | 'browser' | 'connect';
+export type PlayMode = 'off' | 'browser' | 'connect' | 'embed';
 
 export type Device = { id: string; name: string; type: string; is_active: boolean };

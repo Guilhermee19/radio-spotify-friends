@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowRight, Plus, Sparkles } from 'lucide-react';
+import { ArrowRight, Music, Plus, Sparkles } from 'lucide-react';
 import { AvatarStack, Cover, Equalizer } from '../components/bits';
-import type { RoomSummary, User } from '../lib/types';
+import type { Library, RoomSummary, User } from '../lib/types';
 
 function greeting() {
   const h = new Date().getHours();
@@ -19,7 +19,9 @@ function parseCode(input: string) {
   return m ? m[1].toLowerCase() : null;
 }
 
-export function Home({ me, rooms, onCreate }: { me: User; rooms: RoomSummary[]; onCreate: () => void }) {
+type Props = { me: User; rooms: RoomSummary[]; library: Library | null; onImport: () => void; onCreate: () => void };
+
+export function Home({ me, rooms, library, onImport, onCreate }: Props) {
   const navigate = useNavigate();
   const [invite, setInvite] = useState('');
   const code = parseCode(invite);
@@ -65,6 +67,25 @@ export function Home({ me, rooms, onCreate }: { me: User; rooms: RoomSummary[]; 
           </motion.button>
         </form>
       </div>
+
+      {me.account === 'google' && (
+        <motion.button className="library-card glass" onClick={onImport} whileHover={{ y: -2 }} whileTap={{ scale: 0.99 }}>
+          <span className="action-card__icon action-card__icon--alt">
+            <Music size={22} />
+          </span>
+          <span>
+            <strong>
+              {library?.count ? `${library.count} músicas suas na mistura` : 'Traga suas curtidas do Spotify'}
+            </strong>
+            <small>
+              {library?.count
+                ? 'Curtiu mais coisa? Importe de novo para atualizar.'
+                : 'Sem elas, você ouve a rádio mas não entra na mistura. Leva 1 minuto.'}
+            </small>
+          </span>
+          <span className="library-card__cta">{library?.count ? 'Atualizar' : 'Importar'}</span>
+        </motion.button>
+      )}
 
       <h2 className="section-title">Suas rádios</h2>
       {rooms.length ? (

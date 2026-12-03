@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Headphones, Laptop, MonitorSpeaker, Radio, Square, Volume1, Volume2, VolumeX } from 'lucide-react';
@@ -6,6 +6,7 @@ import { Cover, Equalizer } from './bits';
 import { LikeButton } from './LikeButton';
 import { fmt, useProgress, useRadio } from '../lib/radio';
 import { api } from '../lib/api';
+import { embed } from '../lib/embed';
 import type { Device } from '../lib/types';
 
 export function ListenButton({ big }: { big?: boolean }) {
@@ -139,9 +140,33 @@ function VolumeControl() {
   );
 }
 
-export function PlayerBar() {
-  const { state, code, mode } = useRadio();
+/** Player embutido do Spotify, sempre visível para quem entrou com Google. Segue o relógio da rádio. */
+function EmbedHost() {
+  const { state, serverNow } = useRadio();
+  const el = useRef<HTMLDivElement>(null);
   const cur = state?.current;
+
+  useEffect(() => {
+    embed.follow(cur ? { uri: cur.uri, startedAt: cur.startedAt, durationMs: cur.durationMs } : null);
+  }, [cur]);
+
+  useEffect(() => {
+    const host = document.createElement('div'); // o Spotify troca este elemento pelo iframe
+    el.current?.appendChild(host);
+    embed.mount(host, serverNow);
+    return () => {
+      embed.unmount();
+      host.remove();
+    };
+  }, [serverNow]);
+
+  return <div ref={el} className="embed-host" />;
+}
+
+export function PlayerBar() {
+  const { state, code, mode, account } = useRadio();
+  const cur = state?.current;
+  const google = account === 'google';
 
   return (
     <AnimatePresence>
@@ -172,7 +197,7 @@ export function PlayerBar() {
             </span>
             {mode !== 'off' && <Equalizer />}
           </Link>
-          <LikeButton trackId={cur?.id} size={18} />
+          {!google && <LikeButton trackId={cur?.id} size={18} />}
           </div>
 
           <div className="player-bar__center">
@@ -184,8 +209,14 @@ export function PlayerBar() {
             <span className="live-pill">
               <i /> AO VIVO · {state.room.name}
             </span>
-            <OutputPicker />
-            <VolumeControl />
+            {google ? (
+              <EmbedHost />
+            ) : (
+              <>
+                <OutputPicker />
+                <VolumeControl />
+              </>
+            )}
           </div>
         </motion.footer>
       )}

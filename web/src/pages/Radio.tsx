@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
-import { Check, Heart, Link2, Loader2, MessageCircle, Users, type LucideIcon } from 'lucide-react';
+import { Check, Heart, Link2, Loader2, MessageCircle, Music, Users, type LucideIcon } from 'lucide-react';
 import { FloatingReactions, ReactionBar, SkipButton } from '../components/Reactions';
 import { Chat, UnreadBadge, useUnread } from '../components/Chat';
 import { LikeButton } from '../components/LikeButton';
@@ -18,9 +18,11 @@ import { ListenButton, Progress } from '../components/PlayerBar';
 import { useRadio } from '../lib/radio';
 import { api, ApiError } from '../lib/api';
 import { useToast } from '../lib/toast';
-import type { Member, RadioState, RoomSummary, Track, User } from '../lib/types';
+import type { Library, Member, RadioState, RoomSummary, Track, User } from '../lib/types';
 
-export function RadioPage({ me, onJoined }: { me: User; onJoined: () => void }) {
+type PageProps = { me: User; library: Library | null; onImport: () => void; onJoined: () => void };
+
+export function RadioPage({ me, library, onImport, onJoined }: PageProps) {
   const { code = '' } = useParams();
   const { tune, state, code: active } = useRadio();
   const [room, setRoom] = useState<RoomSummary | null>(null);
@@ -54,7 +56,7 @@ export function RadioPage({ me, onJoined }: { me: User; onJoined: () => void }) 
   if (!room) return <Center><Loader2 className="spin" /></Center>;
   if (!room.isMember) return <Invite room={room} joining={joining} onJoin={join} />;
   if (!state || active !== code) return <Center><Loader2 className="spin" /></Center>;
-  return <Station state={state} me={me} />;
+  return <Station state={state} me={me} library={library} onImport={onImport} />;
 }
 
 function Center({ children }: { children: React.ReactNode }) {
@@ -86,7 +88,7 @@ function Invite({ room, joining, onJoin }: { room: RoomSummary; joining: boolean
   );
 }
 
-function Station({ state, me }: { state: RadioState; me: User }) {
+function Station({ state, me, library, onImport }: { state: RadioState; me: User; library: Library | null; onImport: () => void }) {
   const toast = useToast();
   const [tab, setTab] = useState<Tab>('queue');
   const unread = useUnread(tab === 'chat', me.id);
@@ -146,7 +148,7 @@ function Station({ state, me }: { state: RadioState; me: User }) {
                 <>
                   <div className="now__title">
                     <h2>{cur.name}</h2>
-                    <LikeButton trackId={cur.id} size={24} />
+                    {me.account === 'spotify' && <LikeButton trackId={cur.id} size={24} />}
                   </div>
                   <p className="muted">{cur.artists}</p>
                   {likers.length > 0 && (
@@ -175,7 +177,12 @@ function Station({ state, me }: { state: RadioState; me: User }) {
             {cur && <SkipButton state={state} me={me} />}
           </div>
           {cur && <ReactionBar emojis={state.reactions} />}
-          {!me.premium && (
+          {me.account === 'google' && library && !library.count && (
+            <button className="hint hint--action" onClick={onImport}>
+              <Music size={14} /> Suas músicas ainda não estão na mistura. <u>Importar curtidas do Spotify</u>
+            </button>
+          )}
+          {me.account === 'spotify' && !me.premium && (
             <p className="hint">Sua conta não é Premium: dá para acompanhar a rádio, mas o Spotify só deixa tocar sincronizado no Premium.</p>
           )}
         </section>

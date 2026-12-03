@@ -54,6 +54,14 @@ export const localStore = {
   async listMemberIds(roomId) {
     return db.members.filter((m) => m.room_id === roomId).map((m) => m.user_id);
   },
+  // Curtidas importadas por arquivo (quem entra com Google)
+  async getUserTracks(userId) {
+    return db.userTracks?.[userId] || null;
+  },
+  async setUserTracks(userId, tracks) {
+    db.userTracks = { ...db.userTracks, [userId]: tracks };
+    persist();
+  },
   async getRadioState(roomId) {
     return db.radioStates?.[roomId] || null;
   },
