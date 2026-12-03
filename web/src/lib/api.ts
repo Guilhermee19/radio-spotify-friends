@@ -1,14 +1,17 @@
 const API_URL = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') || '';
 const KEY = 'rf_session';
 
-/** Lê `#session=` / `#error=` que o backend devolve no fim do login e limpa a URL. */
-export function consumeAuthHash(): string | null {
+export type AuthResult = { error: string | null; imported: number | null };
+
+/** Lê `#session=` / `#error=` / `#imported=` que o backend devolve no fim do login e limpa a URL. */
+export function consumeAuthHash(): AuthResult {
   const params = new URLSearchParams(location.hash.slice(1));
   const session = params.get('session');
   const error = params.get('error');
+  const imported = params.get('imported');
   if (session) localStorage.setItem(KEY, session);
   if (session || error) history.replaceState(null, '', location.pathname + location.search);
-  return error;
+  return { error, imported: imported === null ? null : Number(imported) };
 }
 
 export const session = {
@@ -22,6 +25,12 @@ export function loginUrl(provider: 'google' | 'spotify' = 'google', returnTo = l
 }
 
 export const apiUrl = API_URL;
+
+/** Conta Google conectando o Spotify: o código de uso único diz ao servidor de quem é a conexão. */
+export async function connectSpotify() {
+  const { code } = await api<{ code: string }>('/me/spotify-link', { method: 'POST' });
+  location.href = `${loginUrl('spotify')}&link=${code}`;
+}
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string) {

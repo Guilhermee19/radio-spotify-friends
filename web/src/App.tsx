@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Loader2 } from 'lucide-react';
 import { api, consumeAuthHash, session } from './lib/api';
 import { RadioProvider, useRadio } from './lib/radio';
+import { useToast } from './lib/toast';
 import { Backdrop } from './components/bits';
 import { Sidebar } from './components/Sidebar';
 import { PlayerBar } from './components/PlayerBar';
@@ -15,7 +16,14 @@ import { Home } from './pages/Home';
 import { RadioPage } from './pages/Radio';
 import type { Library, RoomSummary, User } from './lib/types';
 
-const authError = consumeAuthHash();
+const authResult = consumeAuthHash();
+
+// Erros que voltam do login quando a pessoa já está dentro (ex.: ao conectar o Spotify).
+const LINK_ERRORS: Record<string, string> = {
+  spotify_nao_liberado: 'O Spotify não liberou sua conta neste app (ele limita a 5 pessoas). Importe pelo arquivo: leva 1 minuto.',
+  link_invalido: 'A conexão com o Spotify expirou. Tente de novo.',
+  access_denied: 'Conexão com o Spotify cancelada.',
+};
 
 export function App() {
   if (window.location.pathname === '/privacidade') return <Privacy />;
@@ -23,7 +31,7 @@ export function App() {
     return (
       <>
         <Backdrop image={null} />
-        <Login error={authError} />
+        <Login error={authResult.error} />
       </>
     );
   }
@@ -41,6 +49,7 @@ function Shell() {
   const [library, setLibrary] = useState<Library | null>(null);
   const [importing, setImporting] = useState(false);
   const { state, leave, setAccount } = useRadio();
+  const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -58,6 +67,13 @@ function Shell() {
   }, [loadRooms, setAccount]);
 
   const openImport = useCallback(() => setImporting(true), []);
+
+  useEffect(() => {
+    const { error, imported } = authResult;
+    if (imported !== null) toast(`${imported} músicas do seu Spotify entraram na mistura.`, 'success');
+    else if (error) toast(LINK_ERRORS[error] || `Não deu para conectar (${error}). Tente de novo.`, 'error');
+    if (error === 'spotify_nao_liberado') setImporting(true);
+  }, [toast]);
 
   const logout = () => {
     leave();

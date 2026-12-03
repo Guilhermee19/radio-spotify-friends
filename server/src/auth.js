@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { config, assertSpotifyConfigured, assertGoogleConfigured } from './config.js';
 import { store } from './store/index.js';
-import { authorizeUrl, exchangeCode, getProfileWithToken } from './spotify.js';
+import { authorizeUrl, exchangeCode, getLikedTracksWithToken, getProfileWithToken } from './spotify.js';
 import { googleAuthorizeUrl, googleProfileFromCode } from './google.js';
 
 const pendingStates = new Map(); // state -> { createdAt, returnTo }
@@ -42,11 +42,35 @@ export function publicUser(u) {
   );
 }
 
-function startLogin(req, res, authorize) {
+function startLogin(req, res, authorize, extra = {}) {
   const state = crypto.randomBytes(16).toString('hex');
   const returnTo = typeof req.query.returnTo === 'string' && req.query.returnTo.startsWith('/') ? req.query.returnTo : '/';
-  pendingStates.set(state, { createdAt: Date.now(), returnTo });
+  pendingStates.set(state, { createdAt: Date.now(), returnTo, ...extra });
   res.redirect(authorize(state));
+}
+
+// ---------- conta Google conectando o Spotify (para trazer as curtidas sozinho) ----------
+// O navegador vai ao /auth/login num redirect, sem o header da sessão: um código de uso
+// único, pedido pela API já autenticada, diz de quem é a conexão.
+const linkCodes = new Map(); // código -> { userId, createdAt }
+const LINK_TTL_MS = 5 * 60_000;
+
+export function createSpotifyLink(userId) {
+  const code = crypto.randomBytes(16).toString('hex');
+  linkCodes.set(code, { userId, createdAt: Date.now() });
+  return code;
+}
+
+function takeLink(code) {
+  const entry = linkCodes.get(code);
+  linkCodes.delete(code);
+  return entry && Date.now() - entry.createdAt < LINK_TTL_MS ? entry.userId : null;
+}
+
+let onLibrarySaved = () => {};
+/** Quem guarda as curtidas avisa por aqui (as rotas refazem a mistura das rádios da pessoa). */
+export function setOnLibrarySaved(fn) {
+  onLibrarySaved = fn;
 }
 
 /** Confere o state, roda o login do provedor (que devolve o id do usuário) e abre a sessão no front. */
@@ -59,8 +83,9 @@ async function finishLogin(req, res, login) {
   if (error) return fail(error);
   if (!pending || Date.now() - pending.createdAt > 10 * 60_000) return fail('state_invalido');
   try {
-    const userId = await login(code);
-    res.redirect(`${config.appUrl}${pending.returnTo}#session=${signSession(userId)}`);
+    const userId = await login(code, pending);
+    const imported = pending.imported != null ? `&imported=${pending.imported}` : '';
+    res.redirect(`${config.appUrl}${pending.returnTo}#session=${signSession(userId)}${imported}`);
   } catch (e) {
     console.error('[auth] callback falhou:', e);
     fail(e.reason || 'falha_no_login');
@@ -71,12 +96,16 @@ export function mountAuth(app) {
   // ---------- Spotify (contas cadastradas no painel do app) ----------
   app.get('/auth/login', (req, res) => {
     assertSpotifyConfigured();
-    startLogin(req, res, authorizeUrl);
+    if (!req.query.link) return startLogin(req, res, authorizeUrl);
+    const linkUserId = takeLink(String(req.query.link));
+    if (!linkUserId) return res.redirect(`${config.appUrl}/#error=link_invalido`);
+    startLogin(req, res, authorizeUrl, { linkUserId });
   });
 
   app.get('/auth/callback', (req, res) =>
-    finishLogin(req, res, async (code) => {
+    finishLogin(req, res, async (code, pending) => {
       const tokens = await exchangeCode(code);
+      if (pending.linkUserId) return linkSpotify(pending, tokens.access_token);
       const profile = await getProfileWithToken(tokens.access_token);
       await store.upsertUser({
         id: profile.id,
@@ -90,6 +119,21 @@ export function mountAuth(app) {
       return profile.id;
     }),
   );
+
+  /** Conta Google + Spotify: lê as curtidas agora e guarda como importadas. Não guarda o token. */
+  async function linkSpotify(pending, accessToken) {
+    let tracks;
+    try {
+      tracks = await getLikedTracksWithToken(accessToken);
+    } catch (e) {
+      // Conta fora da lista do app (modo de desenvolvimento do Spotify) ou bloqueio do Spotify.
+      throw Object.assign(e, { reason: e.status === 403 || e.reason === 'SPOTIFY_BLOCKED' ? 'spotify_nao_liberado' : e.reason });
+    }
+    await store.setUserTracks(pending.linkUserId, tracks);
+    await onLibrarySaved(pending.linkUserId);
+    pending.imported = tracks.length;
+    return pending.linkUserId;
+  }
 
   // ---------- Google (qualquer pessoa) ----------
   app.get('/auth/google/login', (req, res) => {

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, FileUp, Loader2, X } from 'lucide-react';
-import { api, ApiError } from '../lib/api';
+import { Check, FileUp, Link2, Loader2, X } from 'lucide-react';
+import { api, ApiError, connectSpotify } from '../lib/api';
 import type { Library } from '../lib/types';
 
 type Props = { open: boolean; onClose: () => void; onImported: (lib: Library) => void };
@@ -98,6 +98,15 @@ export function LibraryImport({ open, onClose, onImported }: Props) {
               </>
             ) : (
               <>
+                <button type="button" className="btn btn--spotify-soft" onClick={() => connectSpotify().catch(() => setError('Não deu para conectar agora. Tente de novo.'))} disabled={busy}>
+                  <Link2 size={18} />
+                  Conectar Spotify e trazer sozinho
+                </button>
+                <p className="muted small">
+                  Funciona se a sua conta estiver liberada no app (o Spotify limita a 5 pessoas). Se não estiver, use o
+                  arquivo:
+                </p>
+
                 <ol className="import-steps">
                   <li>
                     Abra o <a href="https://exportify.net" target="_blank" rel="noreferrer">Exportify</a>, entre com o

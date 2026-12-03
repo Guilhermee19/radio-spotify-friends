@@ -159,6 +159,32 @@ export async function getTrackById(id, { tries = 3 } = {}) {
   }
 }
 
+/**
+ * Curtidas lidas com um token avulso (conta Google que conectou o Spotify). O token não é
+ * guardado: a leitura acontece uma vez, na hora da conexão.
+ */
+export async function getLikedTracksWithToken(accessToken, max = config.maxLikedPerUser) {
+  const tracks = [];
+  for (let offset = 0; offset < max; offset += 50) {
+    const res = await fetch(`${API}/me/tracks?${new URLSearchParams({ limit: 50, offset })}`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    const text = await res.text();
+    let page;
+    try {
+      page = JSON.parse(text);
+    } catch {
+      throw new SpotifyError(res.status, 'SPOTIFY_BLOCKED', 'O Spotify recusou a leitura das curtidas');
+    }
+    if (!res.ok) throw new SpotifyError(res.status, page?.error?.reason || `HTTP_${res.status}`, page?.error?.message);
+    for (const item of page.items) {
+      if (item.track?.uri && !item.track.is_local) tracks.push(toTrack(item.track));
+    }
+    if (!page.next) break;
+  }
+  return tracks;
+}
+
 export async function getLikedTracks(userId, max = config.maxLikedPerUser) {
   const tracks = [];
   for (let offset = 0; offset < max; offset += 50) {
