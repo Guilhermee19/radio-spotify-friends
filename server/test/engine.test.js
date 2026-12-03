@@ -172,3 +172,15 @@ test('player embutido: o ouvinte conta como ouvindo e o servidor não tenta toca
   assert.equal(radio.listeners.get('s1').mode, 'embed');
   assert.ok(!sockets.s1.sent.some(([event]) => event === 'player:error' || event === 'player:synced'));
 });
+
+test('rádio apagada: avisa quem está ouvindo, para o relógio e não toca mais nada', () => {
+  const { radio, broadcasts } = makeRadio([['s1', 'ana']]);
+  const playing = radio.current.id;
+  radio.shutdown();
+  assert.ok(broadcasts.some(([event, payload]) => event === 'radio:deleted' && payload.code === 'abc234'));
+  assert.equal(radio.listeners.size, 0);
+  const before = broadcasts.length;
+  radio.advance();
+  assert.equal(radio.current.id, playing);
+  assert.equal(broadcasts.length, before);
+});

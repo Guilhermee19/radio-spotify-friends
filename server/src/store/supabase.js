@@ -52,6 +52,9 @@ export const supabaseStore = {
     const rows = check(await sb.from('room_members').select('user_id').eq('room_id', roomId));
     return rows.map((r) => r.user_id);
   },
+  async deleteRoom(roomId) {
+    check(await sb.from('rooms').delete().eq('id', roomId)); // membros e estado saem em cascata
+  },
   async getUserTracks(userId) {
     const row = check(await sb.from('user_tracks').select('tracks').eq('user_id', userId).maybeSingle());
     return row?.tracks || null;

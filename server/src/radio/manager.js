@@ -18,6 +18,11 @@ export function getRadio(room) {
   return radio;
 }
 
+export function removeRadio(code) {
+  radios.get(code)?.shutdown();
+  radios.delete(code);
+}
+
 export function findRadio(code) {
   return radios.get(code) || null;
 }

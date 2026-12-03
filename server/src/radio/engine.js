@@ -126,6 +126,7 @@ export class Radio {
   }
 
   persist() {
+    if (this.deleted) return;
     clearTimeout(this.chatPersistTimer);
     this.chatPersistTimer = null;
     saveRadioState(this.room.id, { current: this.current, queue: this.queue, history: this.history, chat: this.chat, filter: this.filter });
@@ -153,6 +154,7 @@ export class Radio {
   }
 
   advance() {
+    if (this.deleted) return;
     clearTimeout(this.timer);
     this.skipVotes.clear();
     if (this.current) this.history.push(this.current.id);
@@ -333,6 +335,17 @@ export class Radio {
   }
 
   broadcast() {
+    if (this.deleted) return;
     this.io.to(this.channel).emit('radio:state', this.snapshot());
+  }
+
+  /** Tira a rádio do ar (o dono apagou): para o relógio, avisa quem está ouvindo e não grava mais nada. */
+  shutdown() {
+    this.deleted = true;
+    clearTimeout(this.timer);
+    clearTimeout(this.chatPersistTimer);
+    this.io.to(this.channel).emit('radio:deleted', { code: this.room.code });
+    for (const l of this.listeners.values()) l.socket.leave(this.channel);
+    this.listeners.clear();
   }
 }

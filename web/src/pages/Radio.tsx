@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
-import { Check, Heart, Link2, Loader2, MessageCircle, Music, Users, type LucideIcon } from 'lucide-react';
+import { Check, Heart, Link2, Loader2, MessageCircle, Music, Trash2, Users, X, type LucideIcon } from 'lucide-react';
 import { FloatingReactions, ReactionBar, SkipButton } from '../components/Reactions';
 import { Chat, UnreadBadge, useUnread } from '../components/Chat';
 import { LikeButton } from '../components/LikeButton';
@@ -60,7 +60,7 @@ export function RadioPage({ me, library, onImport, onJoined }: PageProps) {
   if (!room) return <Center><Loader2 className="spin" /></Center>;
   if (!room.isMember) return <Invite room={room} joining={joining} needsImport={needsImport} onJoin={join} />;
   if (!state || active !== code) return <Center><Loader2 className="spin" /></Center>;
-  return <Station state={state} me={me} library={library} onImport={onImport} />;
+  return <Station state={state} me={me} library={library} onImport={onImport} onDeleted={onJoined} />;
 }
 
 function Center({ children }: { children: React.ReactNode }) {
@@ -96,8 +96,12 @@ function Invite({ room, joining, needsImport, onJoin }: InviteProps) {
   );
 }
 
-function Station({ state, me, library, onImport }: { state: RadioState; me: User; library: Library | null; onImport: () => void }) {
+type StationProps = { state: RadioState; me: User; library: Library | null; onImport: () => void; onDeleted: () => void };
+
+function Station({ state, me, library, onImport, onDeleted }: StationProps) {
   const toast = useToast();
+  const [deleting, setDeleting] = useState(false);
+  const isOwner = state.room.ownerId === me.id;
   const [tab, setTab] = useState<Tab>('queue');
   const unread = useUnread(tab === 'chat', me.id);
   const [copied, setCopied] = useState(false);
@@ -125,10 +129,17 @@ function Station({ state, me, library, onImport }: { state: RadioState; me: User
             {state.members.length === 1 ? 'pessoa' : 'pessoas'}
           </p>
         </div>
-        <motion.button className="btn btn--ghost" onClick={copyInvite} whileTap={{ scale: 0.96 }}>
-          {copied ? <Check size={16} /> : <Link2 size={16} />}
-          Convidar
-        </motion.button>
+        <div className="station__actions">
+          <motion.button className="btn btn--ghost" onClick={copyInvite} whileTap={{ scale: 0.96 }}>
+            {copied ? <Check size={16} /> : <Link2 size={16} />}
+            Convidar
+          </motion.button>
+          {isOwner && (
+            <button className="icon-btn icon-btn--danger" onClick={() => setDeleting(true)} aria-label="Apagar rádio" title="Apagar rádio">
+              <Trash2 size={18} />
+            </button>
+          )}
+        </div>
       </header>
 
       {me.account === 'google' && library && !library.count && (
@@ -225,6 +236,7 @@ function Station({ state, me, library, onImport }: { state: RadioState; me: User
           </div>
         </section>
       </div>
+      <DeleteRadio open={deleting} name={state.room.name} code={state.room.code} onClose={() => setDeleting(false)} onDeleted={onDeleted} />
     </div>
   );
 }
@@ -283,5 +295,69 @@ function People({ members, ownerId }: { members: Member[]; ownerId: string }) {
         </motion.li>
       ))}
     </ul>
+  );
+}
+
+/** Confirmação para o dono apagar a rádio. Sai do ar para todo mundo e não tem volta. */
+function DeleteRadio({ open, name, code, onClose, onDeleted }: { open: boolean; name: string; code: string; onClose: () => void; onDeleted: () => void }) {
+  const { deleteRadio } = useRadio();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !busy && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, busy, onClose]);
+
+  const confirm = async () => {
+    setBusy(true);
+    try {
+      await deleteRadio(code);
+      onDeleted();
+      toast(`A rádio "${name}" foi apagada.`, 'success');
+    } catch {
+      toast('Não deu para apagar a rádio agora. Tente de novo.', 'error');
+      setBusy(false);
+    }
+  };
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div className="modal-scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => !busy && onClose()}>
+          <motion.div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-title"
+            aria-describedby="delete-text"
+            className="modal glass"
+            onClick={(e) => e.stopPropagation()}
+            initial={{ opacity: 0, scale: 0.92, y: 24 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: 12 }}
+            transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+          >
+            <button type="button" className="icon-btn modal__close" onClick={onClose} disabled={busy} aria-label="Fechar">
+              <X size={18} />
+            </button>
+            <h2 id="delete-title">Apagar "{name}"?</h2>
+            <p id="delete-text" className="muted small">
+              A rádio sai do ar para todo mundo, o link de convite para de funcionar e o chat é apagado. Não dá para desfazer.
+            </p>
+            <div className="modal__actions">
+              <button type="button" className="btn btn--ghost" onClick={onClose} disabled={busy}>
+                Cancelar
+              </button>
+              <button type="button" className="btn btn--danger" onClick={confirm} disabled={busy}>
+                {busy ? <Loader2 size={18} className="spin" /> : <Trash2 size={18} />}
+                Apagar rádio
+              </button>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
