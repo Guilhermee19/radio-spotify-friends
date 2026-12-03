@@ -3,6 +3,7 @@ import { api } from './api';
 import { getSocket } from './socket';
 import { loadSpotifySdk, type SpotifyPlayer } from './spotify-sdk';
 import { useToast } from './toast';
+import { useMediaControls } from './media';
 import type { ChatMessage, MixFilter, PlayMode, RadioState, Reaction } from './types';
 
 const CHAT_KEPT = 100;
@@ -268,6 +269,7 @@ export function RadioProvider({ children }: { children: ReactNode }) {
     [socket, toast],
   );
   const serverNow = useCallback(() => Date.now() + offset.current, []);
+  useMediaControls({ state, mode, listen: () => listen(), stop, skip, now: serverNow });
 
   useEffect(() => () => disconnectBrowser(), []);
 
