@@ -2,6 +2,7 @@ const env = process.env;
 
 export const config = {
   port: Number(env.PORT || 4000),
+  host: env.HOST || undefined, // ex.: 127.0.0.1 atrás de um proxy (nginx) numa VPS
   appUrl: (env.APP_URL || 'http://127.0.0.1:5173').replace(/\/$/, ''),
   sessionSecret: env.SESSION_SECRET || 'dev-secret-change-me',
   tokenEncryptionKey: env.TOKEN_ENCRYPTION_KEY || '',
