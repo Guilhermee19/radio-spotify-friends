@@ -23,7 +23,15 @@ async function tokenRequest(params) {
     headers: { Authorization: basicAuth(), 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams(params),
   });
-  const data = await res.json();
+  const text = await res.text();
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    // O código do login só vale uma vez: aqui não dá para tentar de novo.
+    console.warn(`[spotify] /api/token respondeu sem JSON (status ${res.status}):`, text.slice(0, 200));
+    throw new SpotifyError(res.status, 'SPOTIFY_BLOCKED', 'O Spotify recusou a troca do código de login');
+  }
   if (!res.ok) throw new SpotifyError(res.status, data.error, data.error_description);
   return data;
 }
@@ -83,8 +91,25 @@ async function api(userId, path, { method = 'GET', body, query } = {}) {
   return data;
 }
 
-export function getProfileWithToken(accessToken) {
-  return fetch(`${API}/me`, { headers: { Authorization: `Bearer ${accessToken}` } }).then((r) => r.json());
+/**
+ * Perfil de quem acabou de logar. Às vezes o Spotify devolve uma página de verificação
+ * (texto, não JSON) para chamadas vindas de servidor: espera um pouco e tenta de novo.
+ */
+export async function getProfileWithToken(accessToken, { fetchImpl = fetch, delays = [800, 2000] } = {}) {
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetchImpl(`${API}/me`, { headers: { Authorization: `Bearer ${accessToken}` } });
+    const text = await res.text();
+    try {
+      const data = JSON.parse(text);
+      if (res.ok) return data;
+      throw new SpotifyError(res.status, data?.error?.reason || `HTTP_${res.status}`, data?.error?.message);
+    } catch (e) {
+      if (e instanceof SpotifyError) throw e;
+      console.warn(`[spotify] /me respondeu sem JSON (status ${res.status}, tentativa ${attempt + 1}):`, text.slice(0, 200));
+      if (attempt >= delays.length) throw new SpotifyError(res.status, 'SPOTIFY_BLOCKED', 'O Spotify recusou a consulta do perfil');
+      await new Promise((r) => setTimeout(r, delays[attempt]));
+    }
+  }
 }
 
 function toTrack(t) {
