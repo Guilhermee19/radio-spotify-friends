@@ -58,7 +58,8 @@ export function Avatar({
   return (
     <span
       className={`avatar ${ring ? "avatar--ring" : ""}`}
-      style={{ width: size, height: size, fontSize: size * 0.38 }}
+      // Canto quase reto: a foto aparece inteira, sem o arredondado comer os cantos.
+      style={{ width: size, height: size, fontSize: size * 0.38, borderRadius: Math.max(2, Math.round(size * 0.12)) }}
       title={user.name}
     >
       {user.avatar ? (
@@ -94,7 +95,7 @@ export function AvatarStack({
       {rest > 0 && (
         <span
           className="avatar avatar--more"
-          style={{ width: size, height: size, fontSize: size * 0.36 }}
+          style={{ width: size, height: size, fontSize: size * 0.36, borderRadius: Math.max(2, Math.round(size * 0.12)) }}
         >
           +{rest}
         </span>

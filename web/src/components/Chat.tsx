@@ -122,14 +122,19 @@ export function Chat({ me, members }: { me: User; members: Member[] }) {
 }
 
 /** Quantas mensagens de outras pessoas chegaram desde a última vez que o chat ficou aberto. */
-export function useUnread(open: boolean, meId: string) {
+/** Mensagens novas desde a última vez que a pessoa abriu o chat desta rádio (lembra entre visitas). */
+export function useUnread(open: boolean, meId: string, code: string) {
   const { chat } = useRadio();
-  const [seenAt, setSeenAt] = useState(() => Date.now());
+  const key = `rf_chat_seen_${code}`;
+  const [seenAt, setSeenAt] = useState(() => Number(localStorage.getItem(key)) || Date.now());
   const latest = chat[chat.length - 1]?.at || 0;
 
   useEffect(() => {
-    if (open) setSeenAt((s) => Math.max(s, latest, Date.now()));
-  }, [open, latest]);
+    if (!open) return;
+    const now = Math.max(latest, Date.now());
+    setSeenAt(now);
+    localStorage.setItem(key, String(now));
+  }, [open, latest, key]);
 
   return open ? 0 : chat.filter((m) => m.at > seenAt && m.userId !== meId).length;
 }
@@ -145,7 +150,7 @@ export function UnreadBadge({ count }: { count: number }) {
           exit={{ scale: 0 }}
           transition={{ type: 'spring', stiffness: 600, damping: 24 }}
         >
-          {count > 9 ? '9+' : count}
+          {count > 99 ? '99+' : count}
         </motion.span>
       )}
     </AnimatePresence>

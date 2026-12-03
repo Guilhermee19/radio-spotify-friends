@@ -114,7 +114,7 @@ function Station({ state, me, library, onImport, onDeleted }: StationProps) {
         isOwner ? ` A rádio passa para ${others[0].name.split(' ')[0]}.` : ''
       }`;
   const [tab, setTab] = useState<Tab>('queue');
-  const unread = useUnread(tab === 'chat', me.id);
+  const unread = useUnread(tab === 'chat', me.id, state.room.code);
   const [copied, setCopied] = useState(false);
   const cur = state.current;
   const likers = cur ? likedByNames(cur.likedBy, state.members) : [];
