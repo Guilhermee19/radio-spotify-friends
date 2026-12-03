@@ -1,0 +1,10 @@
+**/node_modules
+**/dist
+**/.env
+**/*.log
+server/data
+desktop
+docs
+.git
+.github
+*.bat

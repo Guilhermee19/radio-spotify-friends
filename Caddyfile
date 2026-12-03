@@ -1,0 +1,5 @@
+# HTTPS automático (Let's Encrypt). O Caddy já repassa WebSocket sem configuração extra.
+{$DOMAIN} {
+	encode gzip
+	reverse_proxy app:4000
+}
