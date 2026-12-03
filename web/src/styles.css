@@ -168,6 +168,7 @@ h2 { font-size: 22px; font-weight: 650; letter-spacing: -0.02em; }
 .btn--google { background: #fff; color: #1f1f1f; height: 56px; padding: 0 32px; font-size: 16px; box-shadow: 0 16px 40px -16px rgba(255,255,255,.45); }
 .login__note { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 14px; font-size: 13px; color: var(--muted); }
 .login__note svg { color: var(--green); flex: none; }
+.login__privacy { display: inline-block; margin-top: 28px; font-size: 13px; color: var(--faint); text-decoration: underline; text-underline-offset: 2px; }
 .login__features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 64px; text-align: left; }
 .feature { border-radius: var(--r-lg); padding: 22px; display: flex; flex-direction: column; gap: 8px; }
 .feature svg { color: var(--green); }
@@ -375,6 +376,17 @@ h2 { font-size: 22px; font-weight: 650; letter-spacing: -0.02em; }
 .toast__action { flex: none; padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 700; color: #000; background: var(--green); transition: transform .15s ease, filter .15s ease; }
 .toast__action:hover { filter: brightness(1.1); }
 .toast__action:active { transform: scale(.96); }
+
+/* ============ política de privacidade ============ */
+.legal { height: 100dvh; overflow-y: auto; padding: 40px 20px; }
+.legal__card { max-width: 720px; margin: 0 auto; padding: 40px; border-radius: 28px; line-height: 1.6; }
+.legal__brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; margin-bottom: 28px; }
+.legal h1 { font-size: clamp(28px, 4vw, 40px); margin-bottom: 4px; }
+.legal h2 { font-size: 18px; margin: 28px 0 8px; }
+.legal p, .legal li { color: var(--muted); }
+.legal b { color: var(--text); }
+.legal ul { padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+.legal a:not(.legal__brand) { color: var(--green); text-decoration: underline; }
 
 /* ============ responsive ============ */
 /* Desktop: a rádio cabe inteira na altura da janela. A capa ocupa o espaço que sobra

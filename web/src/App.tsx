@@ -10,6 +10,7 @@ import { PlayerBar } from './components/PlayerBar';
 import { CreateRadio } from './components/CreateRadio';
 import { LibraryImport } from './components/LibraryImport';
 import { Login } from './pages/Login';
+import { Privacy } from './pages/Privacy';
 import { Home } from './pages/Home';
 import { RadioPage } from './pages/Radio';
 import type { Library, RoomSummary, User } from './lib/types';
@@ -17,6 +18,7 @@ import type { Library, RoomSummary, User } from './lib/types';
 const authError = consumeAuthHash();
 
 export function App() {
+  if (window.location.pathname === '/privacidade') return <Privacy />;
   if (!session.get()) {
     return (
       <>

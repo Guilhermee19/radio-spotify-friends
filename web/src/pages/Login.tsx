@@ -55,6 +55,9 @@ export function Login({ error }: { error?: string | null }) {
             </motion.div>
           ))}
         </div>
+        <a href="/privacidade" className="login__privacy">
+          Política de privacidade
+        </a>
       </motion.div>
     </main>
   );
