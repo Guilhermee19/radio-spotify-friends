@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
-import { Check, CircleMinus, Heart, Link2, Loader2, LogOut, MessageCircle, Music, Trash2, Users, X, type LucideIcon } from 'lucide-react';
+import { AnimatePresence, LayoutGroup, Reorder, motion, useDragControls } from 'framer-motion';
+import { Check, CircleMinus, GripVertical, Heart, Link2, Loader2, LogOut, MessageCircle, Music, Shuffle, Trash2, Users, X, type LucideIcon } from 'lucide-react';
 import { FloatingReactions, ReactionBar, SkipButton } from '../components/Reactions';
 import { Chat, UnreadBadge, useUnread } from '../components/Chat';
 import { LikeButton } from '../components/LikeButton';
@@ -321,36 +321,116 @@ function QueueTab({ state, me }: { state: RadioState; me: User }) {
   );
 }
 
+/** Fila: arrastar pela capa (ou pelo ícone) muda a ordem para todo mundo; "Embaralhar" deixa aleatória. */
 function Queue({ queue, members, meId, ownerId }: { queue: Track[]; members: Member[]; meId: string; ownerId: string }) {
+  const { moveTrack, shuffleQueue } = useRadio();
+  const toast = useToast();
+  // Numa rádio pequena a mesma faixa se repete na fila: cada linha ganha uma chave única ("id#2").
+  const keys = useMemo(() => {
+    const seen = new Map<string, number>();
+    return queue.map((t) => {
+      const n = (seen.get(t.id) || 0) + 1;
+      seen.set(t.id, n);
+      return `${t.id}#${n}`;
+    });
+  }, [queue]);
+  const joined = keys.join(',');
+  // Ordem local enquanto arrasta; volta a seguir o servidor quando a fila muda.
+  const [order, setOrder] = useState(keys);
+  const dragging = useRef(false);
+  useEffect(() => {
+    if (!dragging.current) setOrder(joined ? joined.split(',') : []);
+  }, [joined]);
+
   if (!queue.length) return <p className="muted small pad">A fila aparece aqui assim que a mistura ficar pronta.</p>;
+  const byKey = new Map(keys.map((k, i) => [k, queue[i]]));
+
+  const drop = async (key: string) => {
+    dragging.current = false;
+    const from = keys.indexOf(key);
+    const to = order.indexOf(key);
+    if (from < 0 || to < 0 || from === to) return;
+    const r = await moveTrack(from, to, key.split('#')[0]);
+    if (!r.ok) {
+      setOrder(keys);
+      toast(r.error === 'stale' ? 'A fila mudou enquanto você arrastava. Tente de novo.' : 'Não deu para mudar a ordem agora. Tente de novo.', 'error');
+    }
+  };
+
+  const shuffle = async () => {
+    const r = await shuffleQueue();
+    toast(r.ok ? 'Fila embaralhada.' : 'Não deu para embaralhar agora. Tente de novo.', r.ok ? 'success' : 'error');
+  };
+
   return (
-    <ul className="queue">
-      <AnimatePresence initial={false}>
-        {queue.map((t, i) => {
-          const likers = likedByNames(t.likedBy, members);
-          return (
-            <motion.li
-              key={t.id}
-              layout
-              initial={{ opacity: 0, x: 16 }}
-              animate={{ opacity: 1, x: 0, transition: { delay: Math.min(i, 8) * 0.025 } }}
-              exit={{ opacity: 0, x: -16, height: 0, marginBottom: 0 }}
-              transition={{ type: 'spring', stiffness: 380, damping: 34 }}
-              className="queue__item"
-            >
-              {t.image ? <img src={t.image} alt="" loading="lazy" /> : <span className="queue__ph"><Logo size={16} /></span>}
-              <span className="queue__text">
-                <strong className="truncate">{t.name}</strong>
-                <small className="truncate">{t.artists}</small>
-              </span>
-              {t.addedBy ? <span className="badge badge--muted">adicionada</span> : likers.length > 1 && <span className="badge">em comum</span>}
-              <AvatarStack users={likers} max={2} size={20} />
-              {canRemove(t, meId, ownerId) && <RemoveTrack track={t} />}
-            </motion.li>
-          );
-        })}
-      </AnimatePresence>
-    </ul>
+    <>
+      <div className="queue__tools">
+        <span className="muted small">Arraste para mudar a ordem</span>
+        <button className="chip" onClick={shuffle}>
+          <Shuffle size={14} /> Embaralhar
+        </button>
+      </div>
+      <Reorder.Group as="ul" axis="y" values={order} onReorder={setOrder} className="queue">
+        <AnimatePresence initial={false}>
+          {order.map((key, i) => {
+            const t = byKey.get(key);
+            return t ? (
+              <QueueRow
+                key={key}
+                value={key}
+                track={t}
+                index={i}
+                members={members}
+                canRemove={canRemove(t, meId, ownerId)}
+                onDragStart={() => (dragging.current = true)}
+                onDrop={() => drop(key)}
+              />
+            ) : null;
+          })}
+        </AnimatePresence>
+      </Reorder.Group>
+    </>
+  );
+}
+
+type RowProps = { value: string; track: Track; index: number; members: Member[]; canRemove: boolean; onDragStart: () => void; onDrop: () => void };
+
+function QueueRow({ value, track: t, index, members, canRemove: removable, onDragStart, onDrop }: RowProps) {
+  const controls = useDragControls();
+  const likers = likedByNames(t.likedBy, members);
+  // Só a capa e o ícone puxam o arraste: o resto da linha continua clicável e rolável no celular.
+  const grab = (e: React.PointerEvent) => {
+    e.preventDefault();
+    controls.start(e);
+  };
+  return (
+    <Reorder.Item
+      value={value}
+      dragListener={false}
+      dragControls={controls}
+      onDragStart={onDragStart}
+      onDragEnd={onDrop}
+      initial={{ opacity: 0, x: 16 }}
+      animate={{ opacity: 1, x: 0, transition: { delay: Math.min(index, 8) * 0.025 } }}
+      exit={{ opacity: 0, x: -16, height: 0, marginBottom: 0 }}
+      whileDrag={{ scale: 1.03, backgroundColor: 'rgba(38,38,46,.96)', boxShadow: '0 12px 32px -8px rgba(0,0,0,.7)', zIndex: 5 }}
+      transition={{ type: 'spring', stiffness: 380, damping: 34 }}
+      className="queue__item"
+    >
+      <span className="queue__grip" onPointerDown={grab} aria-hidden>
+        <GripVertical size={14} />
+      </span>
+      <span className="queue__handle" onPointerDown={grab} title="Arraste para mudar a ordem">
+        {t.image ? <img src={t.image} alt="" loading="lazy" draggable={false} /> : <span className="queue__ph"><Logo size={16} /></span>}
+      </span>
+      <span className="queue__text">
+        <strong className="truncate">{t.name}</strong>
+        <small className="truncate">{t.artists}</small>
+      </span>
+      {t.addedBy ? <span className="badge badge--muted">adicionada</span> : likers.length > 1 && <span className="badge">em comum</span>}
+      <AvatarStack users={likers} max={2} size={20} />
+      {removable && <RemoveTrack track={t} />}
+    </Reorder.Item>
   );
 }
 

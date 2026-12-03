@@ -232,6 +232,36 @@ export class Radio {
     return { ok: true, track: { id: track.id, name: track.name, artists: track.artists } };
   }
 
+  // ---------- ordem da fila ----------
+
+  /**
+   * Muda uma música de posição na fila (arrastar e soltar). Vai pela posição, porque numa rádio
+   * pequena a mesma faixa aparece mais de uma vez; o id confere se a fila não mudou no meio.
+   */
+  moveTrack(from, to, trackId) {
+    from = Math.trunc(Number(from));
+    if (!this.queue[from] || this.queue[from].id !== trackId) return { error: 'stale' };
+    const target = Math.max(0, Math.min(this.queue.length - 1, Math.trunc(Number(to)) || 0));
+    if (target !== from) {
+      const [track] = this.queue.splice(from, 1);
+      this.queue.splice(target, 0, track);
+      this.persist();
+      this.broadcast();
+    }
+    return { ok: true };
+  }
+
+  /** Embaralha a fila (a música atual continua tocando). */
+  shuffleQueue() {
+    for (let i = this.queue.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [this.queue[i], this.queue[j]] = [this.queue[j], this.queue[i]];
+    }
+    this.persist();
+    this.broadcast();
+    return { ok: true };
+  }
+
   advance() {
     if (this.deleted) return;
     clearTimeout(this.timer);
