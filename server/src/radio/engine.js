@@ -1,7 +1,7 @@
 import { Mixer, NO_FILTER, normalizeFilter } from './mixer.js';
 import { store } from '../store/index.js';
 import { getLikedTracks, play } from '../spotify.js';
-import { publicUser } from '../auth.js';
+import { isGoogleId, publicUser } from '../auth.js';
 import { fastForward, loadRadioState, saveRadioState } from './persistence.js';
 
 const LIKED_TTL = 6 * 60 * 60_000;
@@ -21,6 +21,8 @@ export function forgetLiked(userId) {
 }
 
 async function likedFor(userId, force = false) {
+  // Quem entrou com Google tem as curtidas que importou por arquivo, já guardadas no banco.
+  if (isGoogleId(userId)) return (await store.getUserTracks(userId)) || [];
   const cached = likedCache.get(userId);
   if (!force && cached && Date.now() - cached.fetchedAt < LIKED_TTL) return cached.tracks;
   try {
@@ -196,14 +198,15 @@ export class Radio {
   setMode(socket, { mode, deviceId }) {
     const l = this.listeners.get(socket.id);
     if (!l) return;
-    l.mode = ['browser', 'connect'].includes(mode) ? mode : 'off';
+    l.mode = ['browser', 'connect', 'embed'].includes(mode) ? mode : 'off';
     l.deviceId = deviceId || null;
     this.syncListener(l);
     this.broadcast();
   }
 
   async syncListener(l) {
-    if (l.mode === 'off' || !this.current) return;
+    // 'embed' (player embutido do Spotify) se acerta sozinho no navegador com o estado da rádio.
+    if (!['browser', 'connect'].includes(l.mode) || !this.current) return;
     if (l.mode === 'browser' && !l.deviceId) return;
     const { mode, deviceId } = l;
     const track = this.current;

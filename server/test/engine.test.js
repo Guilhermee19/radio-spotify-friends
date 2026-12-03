@@ -164,3 +164,11 @@ test('recusa filtro que deixaria a rádio sem música', () => {
   assert.deepEqual(radio.setFilter('dono', { decade: 1960 }), { error: 'empty' });
   assert.deepEqual(radio.filter, { common: false, decade: null });
 });
+
+test('player embutido: o ouvinte conta como ouvindo e o servidor não tenta tocar no Spotify dele', async () => {
+  const { radio, sockets } = makeRadio([['s1', 'google:ana']]);
+  radio.setMode(sockets.s1, { mode: 'embed' });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(radio.listeners.get('s1').mode, 'embed');
+  assert.ok(!sockets.s1.sent.some(([event]) => event === 'player:error' || event === 'player:synced'));
+});

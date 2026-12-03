@@ -1,9 +1,10 @@
 import crypto from 'node:crypto';
 import express from 'express';
-import { requireAuth, publicUser } from './auth.js';
+import { requireAuth, publicUser, isGoogleId } from './auth.js';
 import { store } from './store/index.js';
 import { getAccessToken, getDevices, likedStatus, setLiked, isMissingScope } from './spotify.js';
-import { getRadio } from './radio/manager.js';
+import { getRadio, findRadio } from './radio/manager.js';
+import { extractTrackIds, resolveTracks } from './library.js';
 import { forgetLiked } from './radio/engine.js';
 
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -26,9 +27,32 @@ function roomSummary(room) {
 
 const wrap = (fn) => (req, res, next) => fn(req, res).catch(next);
 
+// Importação de curtidas em andamento, por usuário: { done, total, error }
+const importing = new Map();
+
+/** Busca os dados das faixas, salva e refaz a mistura das rádios da pessoa. Roda em segundo plano. */
+async function importLibrary(userId, ids) {
+  const job = { done: false, total: ids.length, error: null };
+  importing.set(userId, job);
+  try {
+    const tracks = await resolveTracks(ids);
+    await store.setUserTracks(userId, tracks);
+    for (const room of await store.listRoomsForUser(userId)) await findRadio(room.code)?.load();
+    console.log(`[library] ${userId}: ${tracks.length} de ${ids.length} faixas importadas`);
+  } catch (e) {
+    console.error('[library] importação falhou:', e);
+    job.error = e.reason || 'falha_na_importacao';
+  } finally {
+    job.done = true;
+  }
+}
+
 export function apiRouter() {
   const r = express.Router();
-  r.use(express.json());
+  // O arquivo de curtidas pode ter alguns MB; o resto da API só recebe JSON pequeno.
+  const smallJson = express.json();
+  const bigJson = express.json({ limit: '15mb' });
+  r.use((req, res, next) => (req.path === '/me/library' ? bigJson : smallJson)(req, res, next));
 
   r.get('/health', (_req, res) => res.json({ ok: true, store: store.name }));
 
@@ -37,6 +61,27 @@ export function apiRouter() {
   r.get('/me', wrap(async (req, res) => {
     res.json(publicUser(await store.getUser(req.userId)));
   }));
+
+  // ---------- curtidas importadas por arquivo (quem entra com Google) ----------
+  r.get('/me/library', wrap(async (req, res) => {
+    const tracks = (await store.getUserTracks(req.userId)) || [];
+    const job = importing.get(req.userId);
+    res.json({ count: tracks.length, importing: Boolean(job && !job.done), error: job?.done ? job.error : null });
+  }));
+
+  r.post('/me/library', wrap(async (req, res) => {
+    if (!isGoogleId(req.userId)) return res.status(400).json({ error: 'spotify_account' });
+    if (importing.get(req.userId)?.done === false) return res.status(409).json({ error: 'already_importing' });
+    const ids = extractTrackIds(req.body?.text);
+    if (!ids.length) return res.status(400).json({ error: 'no_tracks' });
+    importLibrary(req.userId, ids);
+    res.status(202).json({ found: ids.length });
+  }));
+
+  // Rotas que falam com o Spotify em nome da pessoa: só para contas Spotify.
+  const spotifyOnly = (req, res, next) =>
+    isGoogleId(req.userId) ? res.status(400).json({ error: 'spotify_only' }) : next();
+  r.use(['/me/token', '/me/devices', '/me/liked'], spotifyOnly);
 
   // Token curto para o Spotify Web Playback SDK no navegador
   r.get('/me/token', wrap(async (req, res) => {

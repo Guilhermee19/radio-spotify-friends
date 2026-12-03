@@ -125,6 +125,40 @@ function toTrack(t) {
   };
 }
 
+// Token do próprio app (sem usuário), para ler dados públicos das faixas.
+let appTokenCache = null; // { token, expiresAt }
+async function appToken() {
+  if (appTokenCache && appTokenCache.expiresAt > Date.now() + 60_000) return appTokenCache.token;
+  const t = await tokenRequest({ grant_type: 'client_credentials' });
+  appTokenCache = { token: t.access_token, expiresAt: Date.now() + t.expires_in * 1000 };
+  return appTokenCache.token;
+}
+
+/**
+ * Metadados públicos de uma faixa (nome, capa, duração), sem precisar de usuário.
+ * Usado para as curtidas importadas por arquivo. Devolve null se a faixa não existe.
+ */
+export async function getTrackById(id, { tries = 3 } = {}) {
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(`${API}/tracks/${id}`, { headers: { Authorization: `Bearer ${await appToken()}` } });
+    if (res.status === 429 && attempt < tries) {
+      const wait = Math.min(Number(res.headers.get('retry-after')) || 2, 30);
+      await new Promise((r) => setTimeout(r, wait * 1000));
+      continue;
+    }
+    if (res.status === 400 || res.status === 404) return null;
+    const text = await res.text();
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      throw new SpotifyError(res.status, 'SPOTIFY_BLOCKED', 'O Spotify recusou a consulta da faixa');
+    }
+    if (!res.ok) throw new SpotifyError(res.status, data?.error?.reason || `HTTP_${res.status}`, data?.error?.message);
+    return data.is_local ? null : toTrack(data);
+  }
+}
+
 export async function getLikedTracks(userId, max = config.maxLikedPerUser) {
   const tracks = [];
   for (let offset = 0; offset < max; offset += 50) {
