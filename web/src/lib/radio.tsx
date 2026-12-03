@@ -47,6 +47,8 @@ type RadioCtx = {
   setFilter: (filter: MixFilter) => void;
   deleteRadio: (code: string) => Promise<void>;
   leaveRadio: (code: string) => Promise<{ deleted: boolean }>;
+  addTrack: (payload: { trackId?: string; text?: string }) => Promise<{ ok?: boolean; error?: string }>;
+  removeTrack: (trackId: string) => Promise<{ ok?: boolean; error?: string }>;
   account: Account;
   setAccount: (a: Account) => void;
 };
@@ -353,6 +355,19 @@ export function RadioProvider({ children }: { children: ReactNode }) {
     },
     [socket, toast],
   );
+  // Adicionar/remover músicas da rádio: devolve { ok } ou { error } (timeout vira 'timeout').
+  const ask = useCallback(
+    (event: string, payload: unknown, ms: number) =>
+      new Promise<{ ok?: boolean; error?: string }>((resolve) => {
+        socket.timeout(ms).emit(event, payload, (err: Error | null, r?: { ok?: boolean; error?: string }) =>
+          resolve(err ? { error: 'timeout' } : r || { error: 'failed' }),
+        );
+      }),
+    [socket],
+  );
+  const addTrack = useCallback<RadioCtx['addTrack']>((payload) => ask('radio:add', payload, 15_000), [ask]);
+  const removeTrack = useCallback<RadioCtx['removeTrack']>((trackId) => ask('radio:remove', { trackId }, 5000), [ask]);
+
   const serverNow = useCallback(() => Date.now() + offset.current, []);
   useMediaControls({ state, mode, listen: () => listen(), stop, skip, now: serverNow });
 
@@ -360,7 +375,7 @@ export function RadioProvider({ children }: { children: ReactNode }) {
 
   return (
     <Ctx.Provider
-      value={{ code, state, joinError, tune, leave, serverNow, mode, status, preferred, listen, stop, volume, setVolume, skip, react, reactions, chat, sendChat, setFilter, deleteRadio, leaveRadio, account, setAccount }}
+      value={{ code, state, joinError, tune, leave, serverNow, mode, status, preferred, listen, stop, volume, setVolume, skip, react, reactions, chat, sendChat, setFilter, deleteRadio, leaveRadio, addTrack, removeTrack, account, setAccount }}
     >
       {children}
     </Ctx.Provider>

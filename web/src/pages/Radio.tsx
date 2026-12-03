@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
-import { Check, Heart, Link2, Loader2, LogOut, MessageCircle, Music, Trash2, Users, X, type LucideIcon } from 'lucide-react';
+import { Check, CircleMinus, Heart, Link2, Loader2, LogOut, MessageCircle, Music, Trash2, Users, X, type LucideIcon } from 'lucide-react';
 import { FloatingReactions, ReactionBar, SkipButton } from '../components/Reactions';
 import { Chat, UnreadBadge, useUnread } from '../components/Chat';
 import { LikeButton } from '../components/LikeButton';
 import { MixFilters } from '../components/MixFilters';
+import { AddMusic } from '../components/AddMusic';
 
 type Tab = 'queue' | 'people' | 'chat';
 const TABS: { id: Tab; label: string; icon?: LucideIcon }[] = [
@@ -195,12 +196,13 @@ function Station({ state, me, library, onImport, onDeleted }: StationProps) {
                   <div className="now__title">
                     <h2>{cur.name}</h2>
                     {me.account === 'spotify' && <LikeButton trackId={cur.id} size={24} />}
+                    {canRemove(cur, me.id, state.room.ownerId) && <RemoveTrack track={cur} size={20} />}
                   </div>
                   <p className="muted">{cur.artists}</p>
                   {likers.length > 0 && (
                     <p className="liked-by">
                       <AvatarStack users={likers} size={20} />
-                      {likers.length > 1 ? 'Curtida em comum por ' : 'Curtida de '}
+                      {cur.addedBy ? 'Adicionada por ' : likers.length > 1 ? 'Curtida em comum por ' : 'Curtida de '}
                       {likers.map((l) => l.name.split(' ')[0]).join(', ')}
                     </p>
                   )}
@@ -244,7 +246,7 @@ function Station({ state, me, library, onImport, onDeleted }: StationProps) {
           </LayoutGroup>
 
           <div className={`side__scroll ${tab === 'chat' ? 'side__scroll--chat' : ''}`}>
-            {tab === 'queue' && <Queue queue={state.queue} members={state.members} />}
+            {tab === 'queue' && <QueueTab state={state} me={me} />}
             {tab === 'people' && <People members={state.members} ownerId={state.room.ownerId} />}
             {tab === 'chat' && <Chat me={me} members={state.members} />}
           </div>
@@ -280,7 +282,46 @@ function Station({ state, me, library, onImport, onDeleted }: StationProps) {
   );
 }
 
-function Queue({ queue, members }: { queue: Track[]; members: Member[] }) {
+/** Quem pode tirar uma música da rádio: quem curtiu, quem adicionou ou o dono (igual ao servidor). */
+function canRemove(t: Pick<Track, 'likedBy' | 'addedBy'>, meId: string, ownerId: string) {
+  return meId === ownerId || t.addedBy === meId || t.likedBy.includes(meId);
+}
+
+function RemoveTrack({ track, size = 16 }: { track: Track; size?: number }) {
+  const { removeTrack } = useRadio();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      className="icon-btn icon-btn--remove"
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true);
+        const r = await removeTrack(track.id);
+        setBusy(false);
+        if (r.ok) toast(`"${track.name}" saiu da rádio.`, 'success');
+        else toast(r.error === 'not_allowed' ? 'Só quem curtiu ou adicionou essa música pode tirar.' : 'Não deu para tirar agora. Tente de novo.', 'error');
+      }}
+      aria-label={`Tirar ${track.name} da rádio`}
+      title="Tirar da rádio"
+    >
+      {busy ? <Loader2 size={size - 2} className="spin" /> : <CircleMinus size={size} />}
+    </button>
+  );
+}
+
+/** Aba "A seguir": busca/link para adicionar e a fila (some enquanto mostra os resultados da busca). */
+function QueueTab({ state, me }: { state: RadioState; me: User }) {
+  const [searching, setSearching] = useState(false);
+  return (
+    <>
+      <AddMusic onSearching={setSearching} />
+      {!searching && <Queue queue={state.queue} members={state.members} meId={me.id} ownerId={state.room.ownerId} />}
+    </>
+  );
+}
+
+function Queue({ queue, members, meId, ownerId }: { queue: Track[]; members: Member[]; meId: string; ownerId: string }) {
   if (!queue.length) return <p className="muted small pad">A fila aparece aqui assim que a mistura ficar pronta.</p>;
   return (
     <ul className="queue">
@@ -302,8 +343,9 @@ function Queue({ queue, members }: { queue: Track[]; members: Member[] }) {
                 <strong className="truncate">{t.name}</strong>
                 <small className="truncate">{t.artists}</small>
               </span>
-              {likers.length > 1 && <span className="badge">em comum</span>}
+              {t.addedBy ? <span className="badge badge--muted">adicionada</span> : likers.length > 1 && <span className="badge">em comum</span>}
               <AvatarStack users={likers} max={2} size={20} />
+              {canRemove(t, meId, ownerId) && <RemoveTrack track={t} />}
             </motion.li>
           );
         })}

@@ -185,6 +185,21 @@ export async function getLikedTracksWithToken(accessToken, max = config.maxLiked
   return tracks;
 }
 
+/** Busca de faixas pelo nome, com o token do app. O modo de desenvolvimento aceita no máximo 10 por busca. */
+export async function searchTracks(query, { limit = 10 } = {}) {
+  const q = new URLSearchParams({ q: query, type: 'track', limit: Math.min(limit, 10), market: config.searchMarket });
+  const res = await fetch(`${API}/search?${q}`, { headers: { Authorization: `Bearer ${await appToken()}` } });
+  const text = await res.text();
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new SpotifyError(res.status, 'SPOTIFY_BLOCKED', 'O Spotify recusou a busca');
+  }
+  if (!res.ok) throw new SpotifyError(res.status, data?.error?.reason || `HTTP_${res.status}`, data?.error?.message);
+  return data.tracks.items.filter((t) => t?.uri && !t.is_local).map(toTrack);
+}
+
 export async function getLikedTracks(userId, max = config.maxLikedPerUser) {
   const tracks = [];
   for (let offset = 0; offset < max; offset += 50) {

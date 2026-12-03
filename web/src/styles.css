@@ -331,6 +331,20 @@ h2 { font-size: 22px; font-weight: 650; letter-spacing: -0.02em; }
 .queue__text small { font-size: 12px; color: var(--muted); }
 .badge { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 3px 7px; border-radius: 6px; background: rgba(30,215,96,.15); color: var(--green); flex: none; }
 .badge--muted { background: rgba(255,255,255,.08); color: var(--muted); }
+
+/* ---------- adicionar e tirar músicas da rádio ---------- */
+.add-music { padding: 2px 2px 8px; }
+.add-music__field { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 6px 0 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(0,0,0,.25); color: var(--muted); transition: border-color .2s, box-shadow .2s; }
+.add-music__field:focus-within { border-color: rgba(30,215,96,.5); box-shadow: 0 0 0 3px rgba(30,215,96,.12); }
+.add-music__input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; color: var(--text); font: inherit; font-size: 14px; outline: none; }
+.add-music__link { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border-radius: 999px; background: var(--green); color: #04170b; font-size: 12px; font-weight: 700; flex: none; }
+.search-results { list-style: none; margin: 6px 0 0; padding: 0; }
+.icon-btn--add { color: var(--green); }
+.icon-btn--add:hover { background: rgba(30,215,96,.15); }
+.icon-btn--remove { width: 28px; height: 28px; color: var(--faint); opacity: 0; transition: opacity .15s, color .2s, background .2s; }
+.queue__item:hover .icon-btn--remove, .icon-btn--remove:focus-visible, .now__title .icon-btn--remove { opacity: 1; }
+.icon-btn--remove:hover { color: var(--danger); background: rgba(255,107,107,.12); }
+@media (hover: none) { .icon-btn--remove { opacity: 1; } }
 .people__item { display: flex; align-items: center; gap: 12px; padding: 10px 8px; border-radius: 12px; }
 .people__avatar { position: relative; }
 .presence { position: absolute; right: -1px; bottom: -1px; width: 11px; height: 11px; border-radius: 50%; background: var(--green); border: 2px solid #111; }

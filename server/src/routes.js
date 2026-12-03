@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import express from 'express';
 import { requireAuth, publicUser, isGoogleId, createSpotifyLink, setOnLibrarySaved } from './auth.js';
 import { store } from './store/index.js';
-import { getAccessToken, getDevices, likedStatus, setLiked, isMissingScope } from './spotify.js';
+import { getAccessToken, getDevices, likedStatus, setLiked, isMissingScope, searchTracks } from './spotify.js';
 import { getRadio, findRadio, removeRadio, leaveRoom } from './radio/manager.js';
 import { extractTrackIds, resolveTracks } from './library.js';
 import { forgetLiked } from './radio/engine.js';
@@ -127,6 +127,13 @@ export function apiRouter() {
     forgetLiked(req.userId); // a próxima leitura das curtidas já inclui a mudança
     res.json({ id: req.params.id, liked });
   }
+
+  // Busca de músicas para adicionar numa rádio (token do app: funciona para qualquer conta).
+  r.get('/search', wrap(async (req, res) => {
+    const q = String(req.query.q || '').trim().slice(0, 100);
+    if (q.length < 2) return res.json([]);
+    res.json(await searchTracks(q));
+  }));
 
   r.get('/rooms', wrap(async (req, res) => {
     const rooms = await store.listRoomsForUser(req.userId);

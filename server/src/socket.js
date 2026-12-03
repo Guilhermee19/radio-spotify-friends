@@ -41,6 +41,14 @@ export function mountSocket(io) {
       if (typeof ack === 'function') ack(result);
     });
     socket.on('radio:react', ({ emoji } = {}) => radio?.react(socket, emoji));
+    socket.on('radio:add', async (payload = {}, ack) => {
+      const result = radio ? await radio.addTrack(socket.data.userId, payload).catch(() => ({ error: 'failed' })) : { error: 'not_listening' };
+      if (typeof ack === 'function') ack(result);
+    });
+    socket.on('radio:remove', ({ trackId } = {}, ack) => {
+      const result = radio ? radio.removeTrack(socket.data.userId, String(trackId || '')) : { error: 'not_listening' };
+      if (typeof ack === 'function') ack(result);
+    });
     socket.on('radio:chat', ({ text } = {}, ack) => {
       const result = radio ? radio.sendChat(socket, text) : { error: 'not_listening' };
       if (typeof ack === 'function') ack(result);
