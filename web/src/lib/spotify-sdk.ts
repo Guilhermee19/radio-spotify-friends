@@ -3,6 +3,7 @@
 export type SpotifyPlayer = {
   connect(): Promise<boolean>;
   disconnect(): void;
+  pause(): Promise<void>;
   activateElement(): Promise<void>;
   setVolume(v: number): Promise<void>;
   addListener(event: string, cb: (payload: any) => void): void;
