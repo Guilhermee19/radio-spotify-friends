@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { Loader2 } from 'lucide-react';
 import { api, consumeAuthHash, session } from './lib/api';
 import { RadioProvider, useRadio } from './lib/radio';
@@ -96,22 +96,21 @@ function Shell() {
       <Sidebar me={me} rooms={rooms} onCreate={() => setCreating(true)} onLogout={logout} />
 
       <main className="main">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={location.pathname}
-            className="route"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-          >
-            <Routes location={location}>
-              <Route path="/" element={<Home me={me} rooms={rooms} library={library} onImport={openImport} onCreate={() => setCreating(true)} />} />
-              <Route path="/r/:code" element={<RadioPage me={me} library={library} onImport={openImport} onJoined={loadRooms} />} />
-              <Route path="*" element={<Home me={me} rooms={rooms} library={library} onImport={openImport} onCreate={() => setCreating(true)} />} />
-            </Routes>
-          </motion.div>
-        </AnimatePresence>
+        {/* Só animação de entrada: com AnimatePresence mode="wait", cliques rápidos deixavam a
+            página antiga presa no fim da saída e a nova nunca aparecia. */}
+        <motion.div
+          key={location.pathname}
+          className="route"
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <Routes location={location}>
+            <Route path="/" element={<Home me={me} rooms={rooms} library={library} onImport={openImport} onCreate={() => setCreating(true)} />} />
+            <Route path="/r/:code" element={<RadioPage me={me} library={library} onImport={openImport} onJoined={loadRooms} />} />
+            <Route path="*" element={<Home me={me} rooms={rooms} library={library} onImport={openImport} onCreate={() => setCreating(true)} />} />
+          </Routes>
+        </motion.div>
       </main>
 
       <PlayerBar />

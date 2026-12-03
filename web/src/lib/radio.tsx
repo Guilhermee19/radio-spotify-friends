@@ -59,10 +59,6 @@ const ERRORS: Record<string, string> = {
   UNKNOWN: 'Não consegui tocar no Spotify agora. Tente sincronizar de novo.',
 };
 
-// Duração da saída de página (App.tsx). A rádio só é desmontada depois dela: componentes com
-// animação de saída que somem no meio da troca deixam a página nova esperando para sempre.
-const ROUTE_EXIT_MS = 400;
-
 const PREVIEW_HINT = 'Tocando só a prévia de 30 s. Entre no Spotify neste navegador para ouvir as músicas inteiras.';
 
 export function RadioProvider({ children }: { children: ReactNode }) {
@@ -280,7 +276,7 @@ export function RadioProvider({ children }: { children: ReactNode }) {
 
   const goHomeAndLeave = useCallback(() => {
     navigate('/');
-    setTimeout(leave, ROUTE_EXIT_MS);
+    leave();
   }, [navigate, leave]);
 
   // Quem apaga (ou sai por último) já está saindo: o aviso "rádio apagada" é só para os outros.
