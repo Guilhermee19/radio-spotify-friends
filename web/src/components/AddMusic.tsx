@@ -78,7 +78,7 @@ export function AddMusic({ onSearching }: { onSearching: (active: boolean) => vo
         <input
           ref={input}
           className="add-music__input"
-          placeholder="Buscar música ou colar link do Spotify"
+          placeholder="Buscar música ou colar link"
           value={text}
           onChange={(e) => setText(e.target.value)}
           aria-label="Buscar música ou colar link do Spotify"
