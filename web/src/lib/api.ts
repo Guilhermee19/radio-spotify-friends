@@ -16,8 +16,9 @@ export const session = {
   clear: () => localStorage.removeItem(KEY),
 };
 
-export function loginUrl(returnTo = location.pathname) {
-  return `${API_URL}/auth/login?returnTo=${encodeURIComponent(returnTo)}`;
+export function loginUrl(provider: 'google' | 'spotify' = 'google', returnTo = location.pathname) {
+  const path = provider === 'google' ? '/auth/google/login' : '/auth/login';
+  return `${API_URL}${path}?returnTo=${encodeURIComponent(returnTo)}`;
 }
 
 export const apiUrl = API_URL;

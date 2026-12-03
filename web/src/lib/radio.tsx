@@ -2,9 +2,10 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { api } from './api';
 import { getSocket } from './socket';
 import { loadSpotifySdk, type SpotifyPlayer } from './spotify-sdk';
+import { embed } from './embed';
 import { useToast } from './toast';
 import { useMediaControls } from './media';
-import type { ChatMessage, MixFilter, PlayMode, RadioState, Reaction } from './types';
+import type { Account, ChatMessage, MixFilter, PlayMode, RadioState, Reaction } from './types';
 
 const CHAT_KEPT = 100;
 
@@ -43,6 +44,8 @@ type RadioCtx = {
   chat: ChatMessage[];
   sendChat: (text: string) => Promise<boolean>;
   setFilter: (filter: MixFilter) => void;
+  account: Account;
+  setAccount: (a: Account) => void;
 };
 
 const Ctx = createContext<RadioCtx | null>(null);
@@ -52,6 +55,8 @@ const ERRORS: Record<string, string> = {
   PREMIUM_REQUIRED: 'Tocar sincronizado exige Spotify Premium. Você ainda pode acompanhar a rádio por aqui.',
   UNKNOWN: 'Não consegui tocar no Spotify agora. Tente sincronizar de novo.',
 };
+
+const PREVIEW_HINT = 'Tocando só a prévia de 30 s. Entre no Spotify neste navegador para ouvir as músicas inteiras.';
 
 export function RadioProvider({ children }: { children: ReactNode }) {
   const toast = useToast();
@@ -64,9 +69,12 @@ export function RadioProvider({ children }: { children: ReactNode }) {
   const [volume, setVolumeState] = useState(() => Number(localStorage.getItem('rf_volume') ?? 0.8));
   const [reactions, setReactions] = useState<Reaction[]>([]);
   const [chat, setChat] = useState<ChatMessage[]>([]);
-  const [preferred, setPreferred] = useState<Exclude<PlayMode, 'off'>>(
+  const [account, setAccount] = useState<Account>('spotify');
+  const [savedPreferred, setPreferred] = useState<Exclude<PlayMode, 'off'>>(
     () => (localStorage.getItem('rf_mode') as 'browser' | 'connect') || 'browser',
   );
+  // Conta Google não usa a Web API do Spotify: só o player embutido.
+  const preferred = account === 'google' ? 'embed' : savedPreferred;
 
   const offset = useRef(0);
   const player = useRef<SpotifyPlayer | null>(null);
@@ -149,6 +157,22 @@ export function RadioProvider({ children }: { children: ReactNode }) {
     [socket],
   );
 
+  // ---------- player embutido (conta Google) ----------
+  useEffect(() => {
+    let warned = false;
+    embed.onStatus = ({ playing, preview }) => {
+      if (modeRef.current.mode !== 'embed') return;
+      setStatus(playing ? 'live' : 'connecting');
+      if (preview && !warned) {
+        warned = true;
+        toast(PREVIEW_HINT, 'info', { label: 'Entrar', onClick: () => window.open('https://accounts.spotify.com/login', '_blank') });
+      }
+    };
+    return () => {
+      embed.onStatus = () => {};
+    };
+  }, [toast]);
+
   // ---------- playback ----------
   const disconnectBrowser = () => {
     player.current?.disconnect();
@@ -210,6 +234,12 @@ export function RadioProvider({ children }: { children: ReactNode }) {
 
   const listen = useCallback<RadioCtx['listen']>(
     async (prefer = preferred, deviceId = null) => {
+      if (prefer === 'embed') {
+        embed.start(); // ainda dentro do clique: o navegador exige um gesto para o primeiro play
+        disconnectBrowser();
+        emitMode('embed');
+        return;
+      }
       setPreferred(prefer);
       localStorage.setItem('rf_mode', prefer);
       if (prefer === 'browser') {
@@ -225,6 +255,7 @@ export function RadioProvider({ children }: { children: ReactNode }) {
 
   // Parar só pausa o player do navegador; ele continua conectado para voltar na hora.
   const stop = useCallback(() => {
+    embed.stop();
     player.current?.pause().catch(() => {});
     emitMode('off');
   }, [emitMode]);
@@ -275,7 +306,7 @@ export function RadioProvider({ children }: { children: ReactNode }) {
 
   return (
     <Ctx.Provider
-      value={{ code, state, joinError, tune, leave, serverNow, mode, status, preferred, listen, stop, volume, setVolume, skip, react, reactions, chat, sendChat, setFilter }}
+      value={{ code, state, joinError, tune, leave, serverNow, mode, status, preferred, listen, stop, volume, setVolume, skip, react, reactions, chat, sendChat, setFilter, account, setAccount }}
     >
       {children}
     </Ctx.Provider>
