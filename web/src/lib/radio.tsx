@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api } from './api';
 import { getSocket } from './socket';
 import { loadSpotifySdk, type SpotifyPlayer } from './spotify-sdk';
@@ -44,6 +45,7 @@ type RadioCtx = {
   chat: ChatMessage[];
   sendChat: (text: string) => Promise<boolean>;
   setFilter: (filter: MixFilter) => void;
+  deleteRadio: (code: string) => Promise<void>;
   account: Account;
   setAccount: (a: Account) => void;
 };
@@ -55,6 +57,10 @@ const ERRORS: Record<string, string> = {
   PREMIUM_REQUIRED: 'Tocar sincronizado exige Spotify Premium. Você ainda pode acompanhar a rádio por aqui.',
   UNKNOWN: 'Não consegui tocar no Spotify agora. Tente sincronizar de novo.',
 };
+
+// Duração da saída de página (App.tsx). A rádio só é desmontada depois dela: componentes com
+// animação de saída que somem no meio da troca deixam a página nova esperando para sempre.
+const ROUTE_EXIT_MS = 400;
 
 const PREVIEW_HINT = 'Tocando só a prévia de 30 s. Entre no Spotify neste navegador para ouvir as músicas inteiras.';
 
@@ -260,6 +266,8 @@ export function RadioProvider({ children }: { children: ReactNode }) {
     emitMode('off');
   }, [emitMode]);
 
+  const navigate = useNavigate();
+
   const leave = useCallback(() => {
     disconnectBrowser();
     stop();
@@ -268,6 +276,41 @@ export function RadioProvider({ children }: { children: ReactNode }) {
     setCode(null);
     setState(null);
   }, [socket, stop]);
+
+  const goHomeAndLeave = useCallback(() => {
+    navigate('/');
+    setTimeout(leave, ROUTE_EXIT_MS);
+  }, [navigate, leave]);
+
+  // Quem apaga já está saindo: o aviso do servidor é só para os outros ouvintes.
+  const deletingRef = useRef<string | null>(null);
+
+  const deleteRadio = useCallback(
+    async (target: string) => {
+      deletingRef.current = target;
+      try {
+        await api(`/rooms/${target}`, { method: 'DELETE' });
+      } catch (e) {
+        deletingRef.current = null;
+        throw e;
+      }
+      if (codeRef.current === target) goHomeAndLeave();
+    },
+    [goHomeAndLeave],
+  );
+
+  // O dono apagou a rádio em que a pessoa está: volta para o início e sai dela.
+  useEffect(() => {
+    const onDeleted = ({ code: deleted }: { code: string }) => {
+      if (deleted !== codeRef.current || deleted === deletingRef.current) return;
+      goHomeAndLeave();
+      toast('Esta rádio foi apagada por quem criou.', 'info');
+    };
+    socket.on('radio:deleted', onDeleted);
+    return () => {
+      socket.off('radio:deleted', onDeleted);
+    };
+  }, [socket, goHomeAndLeave, toast]);
 
   const setVolume = useCallback((v: number) => {
     setVolumeState(v);
@@ -306,7 +349,7 @@ export function RadioProvider({ children }: { children: ReactNode }) {
 
   return (
     <Ctx.Provider
-      value={{ code, state, joinError, tune, leave, serverNow, mode, status, preferred, listen, stop, volume, setVolume, skip, react, reactions, chat, sendChat, setFilter, account, setAccount }}
+      value={{ code, state, joinError, tune, leave, serverNow, mode, status, preferred, listen, stop, volume, setVolume, skip, react, reactions, chat, sendChat, setFilter, deleteRadio, account, setAccount }}
     >
       {children}
     </Ctx.Provider>

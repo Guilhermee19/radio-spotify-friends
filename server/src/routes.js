@@ -1,9 +1,9 @@
 import crypto from 'node:crypto';
 import express from 'express';
-import { requireAuth, publicUser, isGoogleId } from './auth.js';
+import { requireAuth, publicUser, isGoogleId, createSpotifyLink, setOnLibrarySaved } from './auth.js';
 import { store } from './store/index.js';
 import { getAccessToken, getDevices, likedStatus, setLiked, isMissingScope } from './spotify.js';
-import { getRadio, findRadio } from './radio/manager.js';
+import { getRadio, findRadio, removeRadio } from './radio/manager.js';
 import { extractTrackIds, resolveTracks } from './library.js';
 import { forgetLiked } from './radio/engine.js';
 
@@ -30,6 +30,12 @@ const wrap = (fn) => (req, res, next) => fn(req, res).catch(next);
 // Importação de curtidas em andamento, por usuário: { done, total, error }
 const importing = new Map();
 
+/** Curtidas novas de alguém: refaz a mistura das rádios em que a pessoa está. */
+async function refreshUserRadios(userId) {
+  for (const room of await store.listRoomsForUser(userId)) await findRadio(room.code)?.load();
+}
+setOnLibrarySaved(refreshUserRadios);
+
 /** Busca os dados das faixas, salva e refaz a mistura das rádios da pessoa. Roda em segundo plano. */
 async function importLibrary(userId, ids) {
   const job = { done: false, total: ids.length, error: null };
@@ -37,7 +43,7 @@ async function importLibrary(userId, ids) {
   try {
     const tracks = await resolveTracks(ids);
     await store.setUserTracks(userId, tracks);
-    for (const room of await store.listRoomsForUser(userId)) await findRadio(room.code)?.load();
+    await refreshUserRadios(userId);
     console.log(`[library] ${userId}: ${tracks.length} de ${ids.length} faixas importadas`);
   } catch (e) {
     console.error('[library] importação falhou:', e);
@@ -76,6 +82,12 @@ export function apiRouter() {
     if (!ids.length) return res.status(400).json({ error: 'no_tracks' });
     importLibrary(req.userId, ids);
     res.status(202).json({ found: ids.length });
+  }));
+
+  // Conta Google conectando o Spotify: devolve o código de uso único para o /auth/login.
+  r.post('/me/spotify-link', wrap(async (req, res) => {
+    if (!isGoogleId(req.userId)) return res.status(400).json({ error: 'spotify_account' });
+    res.json({ code: createSpotifyLink(req.userId) });
   }));
 
   // Rotas que falam com o Spotify em nome da pessoa: só para contas Spotify.
@@ -140,6 +152,16 @@ export function apiRouter() {
     if (!room) return res.status(404).json({ error: 'not_found' });
     const memberIds = await store.listMemberIds(room.id);
     res.json({ ...roomSummary(room), isMember: memberIds.includes(req.userId) });
+  }));
+
+  // Só o dono apaga. A rádio sai do ar para todo mundo e o chat vai junto.
+  r.delete('/rooms/:code', wrap(async (req, res) => {
+    const room = await store.getRoomByCode(req.params.code);
+    if (!room) return res.status(404).json({ error: 'not_found' });
+    if (room.owner_id !== req.userId) return res.status(403).json({ error: 'not_owner' });
+    removeRadio(room.code);
+    await store.deleteRoom(room.id);
+    res.json({ ok: true });
   }));
 
   r.post('/rooms/:code/join', wrap(async (req, res) => {
