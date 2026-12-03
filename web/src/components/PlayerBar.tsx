@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Headphones, Laptop, MonitorSpeaker, Radio, Square, Volume1, Volume2, VolumeX } from 'lucide-react';
+import { Headphones, PictureInPicture2, Laptop, MonitorSpeaker, Radio, Square, Volume1, Volume2, VolumeX } from 'lucide-react';
 import { Cover, Equalizer } from './bits';
 import { LikeButton } from './LikeButton';
 import { fmt, useProgress, useRadio } from '../lib/radio';
@@ -141,26 +141,82 @@ function VolumeControl() {
 }
 
 /** Player embutido do Spotify, sempre visível para quem entrou com Google. Segue o relógio da rádio. */
+type PipApi = { requestWindow(opts: { width: number; height: number }): Promise<Window> };
+const pipApi = (window as Window & { documentPictureInPicture?: PipApi }).documentPictureInPicture;
+
+/** Janelinha que fica por cima das outras. Como ela continua visível, o navegador não
+ *  "economiza" o player e a troca de música funciona com a aba em segundo plano. */
+async function openMiniPlayer(): Promise<Window> {
+  const win = await pipApi!.requestWindow({ width: 380, height: 112 });
+  win.document.title = 'Radio Friends';
+  Object.assign(win.document.body.style, {
+    margin: '0',
+    padding: '16px',
+    background: '#050507',
+    display: 'grid',
+    placeItems: 'center',
+    minHeight: '100vh',
+    boxSizing: 'border-box',
+  });
+  return win;
+}
+
+/** Player embutido do Spotify, sempre visível para quem entrou com Google. Segue o relógio da rádio. */
 function EmbedHost() {
   const { state, serverNow } = useRadio();
   const el = useRef<HTMLDivElement>(null);
+  const [mini, setMini] = useState<Window | null>(null);
   const cur = state?.current;
 
   useEffect(() => {
     embed.follow(cur ? { uri: cur.uri, startedAt: cur.startedAt, durationMs: cur.durationMs } : null);
   }, [cur]);
 
+  // O player mora na barra ou no miniplayer. Trocar de lugar recria o player na outra janela.
   useEffect(() => {
-    const host = document.createElement('div'); // o Spotify troca este elemento pelo iframe
-    el.current?.appendChild(host);
+    const parent = mini ? mini.document.body : el.current;
+    if (!parent) return;
+    const host = parent.ownerDocument.createElement('div'); // o Spotify troca este elemento pelo iframe
+    host.style.width = '100%';
+    parent.appendChild(host);
     embed.mount(host, serverNow);
     return () => {
       embed.unmount();
       host.remove();
     };
-  }, [serverNow]);
+  }, [serverNow, mini]);
 
-  return <div ref={el} className="embed-host" />;
+  // Fechou o miniplayer: o player volta para a barra. Saiu da rádio: fecha o miniplayer.
+  useEffect(() => {
+    if (!mini) return;
+    const onClose = () => setMini(null);
+    mini.addEventListener('pagehide', onClose);
+    return () => mini.removeEventListener('pagehide', onClose);
+  }, [mini]);
+  useEffect(() => () => mini?.close(), [mini]);
+
+  if (mini) {
+    return (
+      <button className="embed-mini-note" onClick={() => mini.close()} title="Trazer o player de volta para cá">
+        <PictureInPicture2 size={16} /> No miniplayer · trazer de volta
+      </button>
+    );
+  }
+  return (
+    <>
+      <div ref={el} className="embed-host" />
+      {pipApi && (
+        <button
+          className="icon-btn"
+          onClick={() => openMiniPlayer().then(setMini).catch(() => {})}
+          aria-label="Abrir miniplayer"
+          title="Miniplayer: continua trocando de música com a aba em segundo plano"
+        >
+          <PictureInPicture2 size={18} />
+        </button>
+      )}
+    </>
+  );
 }
 
 export function PlayerBar() {

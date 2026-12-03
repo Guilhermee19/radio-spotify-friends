@@ -24,23 +24,27 @@ declare global {
   }
 }
 
-let loading: Promise<IFrameApi> | null = null;
+// O script do Spotify conversa com o player pela janela em que foi carregado. Por isso cada
+// janela (a página ou o miniplayer flutuante) carrega o seu.
+const loading = new WeakMap<Window, Promise<IFrameApi>>();
 
-function loadIframeApi(): Promise<IFrameApi> {
-  if (!loading) {
-    loading = new Promise((resolve, reject) => {
-      window.onSpotifyIframeApiReady = resolve;
-      const s = document.createElement('script');
+function loadIframeApi(win: Window): Promise<IFrameApi> {
+  let p = loading.get(win);
+  if (!p) {
+    p = new Promise((resolve, reject) => {
+      win.onSpotifyIframeApiReady = resolve;
+      const s = win.document.createElement('script');
       s.src = 'https://open.spotify.com/embed/iframe-api/v1';
       s.async = true;
       s.onerror = () => {
-        loading = null;
+        loading.delete(win);
         reject(new Error('embed_load_failed'));
       };
-      document.body.appendChild(s);
+      win.document.body.appendChild(s);
     });
+    loading.set(win, p);
   }
-  return loading;
+  return p;
 }
 
 export type EmbedTrack = { uri: string; startedAt: number; durationMs: number };
@@ -76,7 +80,7 @@ class EmbedSync {
 
   async mount(el: HTMLElement, now: () => number) {
     this.now = now;
-    const api = await loadIframeApi();
+    const api = await loadIframeApi(el.ownerDocument.defaultView || window);
     if (!this.target || !el.isConnected) return;
     const uri = this.target.uri;
     api.createController(el, { uri, width: '100%', height: 80 }, (c) => {
@@ -95,8 +99,8 @@ class EmbedSync {
     });
   }
 
+  /** Tira o player da tela (o vigia continua: ele volta a valer quando o player for montado de novo). */
   unmount() {
-    this.stopWatch();
     this.ctrl?.destroy();
     this.ctrl = null;
     this.loadedUri = null;
