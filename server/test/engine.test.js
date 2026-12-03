@@ -184,3 +184,65 @@ test('rádio apagada: avisa quem está ouvindo, para o relógio e não toca mais
   assert.equal(radio.current.id, playing);
   assert.equal(broadcasts.length, before);
 });
+
+// ---------- músicas da rádio: adicionar e remover ----------
+const ID = (n) => `${n}`.padEnd(22, 'x'); // ids no formato do Spotify (22 caracteres)
+
+function radioWithLikes() {
+  const io = { to: () => ({ emit() {} }) };
+  const radio = new Radio({ id: 'r9', code: 'mus001', name: 'Músicas', owner_id: 'dono' }, io);
+  const t = (id, n = 1) => ({ id, uri: `spotify:track:${id}`, name: id, durationMs: 10_000_000 * n });
+  radio.liked = new Map([
+    ['dono', [t('d1'), t('d2')]],
+    ['ana', [t('a1'), t('a2'), t('a3')]],
+    ['bia', [t('b1'), t('b2'), t('b3')]],
+  ]);
+  radio.remix();
+  radio.fillQueue();
+  radio.advance();
+  radios.push(radio);
+  return radio;
+}
+
+test('remover: só quem curtiu, quem adicionou ou o dono', () => {
+  const radio = radioWithLikes();
+  const anaTrack = [radio.current, ...radio.queue].find((t) => t.likedBy.includes('ana'));
+  assert.deepEqual(radio.removeTrack('bia', anaTrack.id), { error: 'not_allowed' });
+  assert.deepEqual(radio.removeTrack('ana', anaTrack.id), { ok: true });
+  assert.ok(![radio.current, ...radio.queue].some((t) => t?.id === anaTrack.id));
+  // não volta mais na mistura, nem depois de refazer a fila
+  radio.queue = [];
+  radio.fillQueue();
+  assert.ok(!radio.queue.some((t) => t.id === anaTrack.id));
+  const biaTrack = [radio.current, ...radio.queue].find((t) => t.likedBy.includes('bia'));
+  assert.deepEqual(radio.removeTrack('dono', biaTrack.id), { ok: true });
+});
+
+test('remover a que está tocando pula para a próxima', () => {
+  const radio = radioWithLikes();
+  const playing = radio.current.id;
+  const who = radio.current.likedBy[0];
+  assert.deepEqual(radio.removeTrack(who, playing), { ok: true });
+  assert.notEqual(radio.current.id, playing);
+});
+
+test('adicionar por link: toca a seguir, conta como de quem adicionou e quem adicionou pode tirar', async () => {
+  const radio = radioWithLikes();
+  const id = ID('nova');
+  const fetchTrack = async (x) => ({ id: x, uri: `spotify:track:${x}`, name: 'Nova', artists: 'Banda', durationMs: 200_000 });
+  const r = await radio.addTrack('bia', { text: `https://open.spotify.com/intl-pt/track/${id}?si=abc` }, fetchTrack);
+  assert.equal(r.ok, true);
+  assert.equal(radio.queue[0].id, id);
+  assert.equal(radio.queue[0].addedBy, 'bia');
+  assert.ok(radio.mixSource().get('bia').some((t) => t.id === id));
+  assert.deepEqual(await radio.addTrack('ana', { trackId: id }, fetchTrack), { error: 'already_queued' });
+  assert.deepEqual(radio.removeTrack('ana', id), { error: 'not_allowed' });
+  assert.deepEqual(radio.removeTrack('bia', id), { ok: true });
+  assert.ok(!radio.mixSource().get('bia').some((t) => t.id === id));
+});
+
+test('adicionar: link inválido ou música que não existe', async () => {
+  const radio = radioWithLikes();
+  assert.deepEqual(await radio.addTrack('ana', { text: 'não é link' }, async () => null), { error: 'invalid_link' });
+  assert.deepEqual(await radio.addTrack('ana', { trackId: ID('sumiu') }, async () => null), { error: 'not_found' });
+});

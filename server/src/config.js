@@ -7,6 +7,7 @@ export const config = {
   sessionSecret: env.SESSION_SECRET || 'dev-secret-change-me',
   tokenEncryptionKey: env.TOKEN_ENCRYPTION_KEY || '',
   maxLikedPerUser: Number(env.MAX_LIKED_PER_USER || 500),
+  searchMarket: env.SEARCH_MARKET || 'BR', // país usado na busca de músicas (disponibilidade)
   spotify: {
     clientId: env.SPOTIFY_CLIENT_ID || '',
     clientSecret: env.SPOTIFY_CLIENT_SECRET || '',

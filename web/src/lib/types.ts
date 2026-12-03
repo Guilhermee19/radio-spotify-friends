@@ -14,7 +14,11 @@ export type Track = {
   image: string | null;
   durationMs: number;
   likedBy: string[];
+  addedBy?: string; // adicionada na rádio (busca ou link), e não vinda das curtidas
 };
+
+/** Resultado da busca de músicas (sem likedBy: ainda não está em nenhuma rádio). */
+export type SearchTrack = Omit<Track, 'likedBy'>;
 
 export type Member = User & { likedCount: number; online: boolean; mode: PlayMode | null };
 

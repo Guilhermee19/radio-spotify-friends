@@ -1,6 +1,7 @@
 import { Mixer, NO_FILTER, normalizeFilter } from './mixer.js';
 import { store } from '../store/index.js';
-import { getLikedTracks, play } from '../spotify.js';
+import { getLikedTracks, getTrackById, play } from '../spotify.js';
+import { extractTrackIds } from '../library.js';
 import { isGoogleId, publicUser } from '../auth.js';
 import { fastForward, loadRadioState, saveRadioState } from './persistence.js';
 
@@ -13,6 +14,7 @@ const CHAT_MAX_CHARS = 300;
 const CHAT_COOLDOWN_MS = 700;
 const CHAT_PERSIST_DELAY_MS = 3000;
 const DEVICE_RETRY_DELAYS_MS = [500, 1000, 1500, 2000, 3000]; // ~8 s no total
+const ADDED_KEPT = 500;
 const likedCache = new Map(); // userId -> { tracks, fetchedAt }
 
 /** Descarta as curtidas em cache de alguém (ex.: salvou uma música agora). */
@@ -55,6 +57,29 @@ export class Radio {
     this.chatPersistTimer = null;
     this.liked = new Map(); // userId -> curtidas (sem filtro), para refazer a mistura sem ir ao Spotify
     this.filter = NO_FILTER;
+    this.removed = new Set(); // ids tirados desta rádio: não voltam na mistura
+    this.added = []; // faixas adicionadas aqui (busca ou link): { ...track, addedBy }
+  }
+
+  /** Curtidas de cada membro + o que foi adicionado na rádio (na conta de quem adicionou), menos o que foi removido. */
+  mixSource() {
+    const source = new Map();
+    for (const [userId, tracks] of this.liked) source.set(userId, tracks.filter((t) => !this.removed.has(t.id)));
+    for (const t of this.added) {
+      if (this.removed.has(t.id)) continue;
+      const list = source.get(t.addedBy) || [];
+      if (!list.some((x) => x.id === t.id)) source.set(t.addedBy, [...list, t]);
+    }
+    return source;
+  }
+
+  /** Remonta a mistura (mantém o filtro se ainda achar músicas) e refaz a fila. */
+  remix() {
+    this.mixer = new Mixer(this.mixSource(), this.filter);
+    if (!this.mixer.size && this.mixer.totalSize) {
+      this.filter = NO_FILTER;
+      this.mixer = new Mixer(this.mixSource());
+    }
   }
 
   async load({ force = false } = {}) {
@@ -75,12 +100,8 @@ export class Radio {
       } else {
         this.queue = [];
       }
-      this.mixer = new Mixer(liked, this.filter);
       // Filtro salvo que não acha mais nada (ex.: quem tinha as músicas saiu): volta a tocar tudo.
-      if (!this.mixer.size && this.mixer.totalSize) {
-        this.filter = NO_FILTER;
-        this.mixer = new Mixer(liked);
-      }
+      this.remix();
       this.fillQueue();
       if (!this.current) this.advance();
       else {
@@ -112,6 +133,8 @@ export class Radio {
     this.history = history;
     this.chat = Array.isArray(saved.chat) ? saved.chat.slice(-CHAT_KEPT) : [];
     this.filter = normalizeFilter(saved.filter);
+    this.removed = new Set(Array.isArray(saved.removed) ? saved.removed : []);
+    this.added = Array.isArray(saved.added) ? saved.added.slice(-ADDED_KEPT) : [];
     if (current) {
       this.current = current;
       this.scheduleNext();
@@ -129,7 +152,15 @@ export class Radio {
     if (this.deleted) return;
     clearTimeout(this.chatPersistTimer);
     this.chatPersistTimer = null;
-    saveRadioState(this.room.id, { current: this.current, queue: this.queue, history: this.history, chat: this.chat, filter: this.filter });
+    saveRadioState(this.room.id, {
+      current: this.current,
+      queue: this.queue,
+      history: this.history,
+      chat: this.chat,
+      filter: this.filter,
+      removed: [...this.removed],
+      added: this.added,
+    });
   }
 
   /**
@@ -139,7 +170,7 @@ export class Radio {
   setFilter(userId, raw) {
     if (userId !== this.room.owner_id) return { error: 'not_owner' };
     const filter = normalizeFilter(raw);
-    const mixer = new Mixer(this.liked, filter);
+    const mixer = new Mixer(this.mixSource(), filter);
     if (!mixer.size) return { error: 'empty' };
     this.filter = filter;
     this.mixer = mixer;
@@ -151,6 +182,54 @@ export class Radio {
       this.broadcast();
     }
     return { ok: true };
+  }
+
+  // ---------- músicas da rádio: adicionar e remover ----------
+
+  /** Quem pode tirar uma música: quem curtiu, quem adicionou ou o dono. */
+  canRemove(userId, track) {
+    return userId === this.room.owner_id || track.addedBy === userId || Boolean(track.likedBy?.includes(userId));
+  }
+
+  /** Tira a música da rádio (não volta mais na mistura). Se for a que está tocando, pula. */
+  removeTrack(userId, trackId) {
+    const track = this.current?.id === trackId ? this.current : this.queue.find((t) => t.id === trackId);
+    if (!track) return { error: 'not_found' };
+    if (!this.canRemove(userId, track)) return { error: 'not_allowed' };
+    this.removed.add(trackId);
+    this.added = this.added.filter((t) => t.id !== trackId);
+    this.remix();
+    this.queue = this.queue.filter((t) => t.id !== trackId);
+    this.fillQueue();
+    if (this.current?.id === trackId) this.advance();
+    else {
+      this.persist();
+      this.broadcast();
+    }
+    return { ok: true };
+  }
+
+  /**
+   * Adiciona uma música (id da busca ou link colado). Ela entra na mistura da rádio, na
+   * conta de quem adicionou, e toca a seguir. Devolve { ok, track } ou { error }.
+   */
+  async addTrack(userId, { trackId, text } = {}, fetchTrack = getTrackById) {
+    const id = trackId && /^[A-Za-z0-9]{22}$/.test(trackId) ? trackId : extractTrackIds(text, 1)[0];
+    if (!id) return { error: 'invalid_link' };
+    if (this.current?.id === id || this.queue.some((t) => t.id === id)) return { error: 'already_queued' };
+    const found = await fetchTrack(id).catch(() => null);
+    if (!found) return { error: 'not_found' };
+    const track = { ...found, addedBy: userId };
+    this.removed.delete(id);
+    this.added = [...this.added.filter((t) => t.id !== id), track].slice(-ADDED_KEPT);
+    this.remix();
+    this.queue = [{ ...track, likedBy: [userId] }, ...this.queue].slice(0, QUEUE_SIZE);
+    if (!this.current) this.advance();
+    else {
+      this.persist();
+      this.broadcast();
+    }
+    return { ok: true, track: { id: track.id, name: track.name, artists: track.artists } };
   }
 
   advance() {
