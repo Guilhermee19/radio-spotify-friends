@@ -1,0 +1,6 @@
+# A Vercel só builda o front (web/). Nada do servidor (.env, dados) sobe para lá.
+/*
+!/web
+/web/node_modules
+/web/dist
+/web/.env*

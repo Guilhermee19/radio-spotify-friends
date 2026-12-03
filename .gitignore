@@ -7,3 +7,6 @@ desktop/src-tauri/gen/
 *.log
 *.tsbuildinfo
 .env.production
+
+.vercel
+.env.local
