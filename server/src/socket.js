@@ -45,6 +45,14 @@ export function mountSocket(io) {
       const result = radio ? await radio.addTrack(socket.data.userId, payload).catch(() => ({ error: 'failed' })) : { error: 'not_listening' };
       if (typeof ack === 'function') ack(result);
     });
+    socket.on('radio:move', ({ from, to, trackId } = {}, ack) => {
+      const result = radio ? radio.moveTrack(from, to, String(trackId || '')) : { error: 'not_listening' };
+      if (typeof ack === 'function') ack(result);
+    });
+    socket.on('radio:shuffle', (ack) => {
+      const result = radio ? radio.shuffleQueue() : { error: 'not_listening' };
+      if (typeof ack === 'function') ack(result);
+    });
     socket.on('radio:remove', ({ trackId } = {}, ack) => {
       const result = radio ? radio.removeTrack(socket.data.userId, String(trackId || '')) : { error: 'not_listening' };
       if (typeof ack === 'function') ack(result);

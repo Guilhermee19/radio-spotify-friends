@@ -49,6 +49,8 @@ type RadioCtx = {
   leaveRadio: (code: string) => Promise<{ deleted: boolean }>;
   addTrack: (payload: { trackId?: string; text?: string }) => Promise<{ ok?: boolean; error?: string }>;
   removeTrack: (trackId: string) => Promise<{ ok?: boolean; error?: string }>;
+  moveTrack: (from: number, to: number, trackId: string) => Promise<{ ok?: boolean; error?: string }>;
+  shuffleQueue: () => Promise<{ ok?: boolean; error?: string }>;
   account: Account;
   setAccount: (a: Account) => void;
 };
@@ -367,6 +369,16 @@ export function RadioProvider({ children }: { children: ReactNode }) {
   );
   const addTrack = useCallback<RadioCtx['addTrack']>((payload) => ask('radio:add', payload, 15_000), [ask]);
   const removeTrack = useCallback<RadioCtx['removeTrack']>((trackId) => ask('radio:remove', { trackId }, 5000), [ask]);
+  const moveTrack = useCallback<RadioCtx['moveTrack']>((from, to, trackId) => ask('radio:move', { from, to, trackId }, 5000), [ask]);
+  const shuffleQueue = useCallback<RadioCtx['shuffleQueue']>(
+    () =>
+      new Promise((resolve) =>
+        socket.timeout(5000).emit('radio:shuffle', (err: Error | null, r?: { ok?: boolean; error?: string }) =>
+          resolve(err ? { error: 'timeout' } : r || { error: 'failed' }),
+        ),
+      ),
+    [socket],
+  );
 
   const serverNow = useCallback(() => Date.now() + offset.current, []);
   useMediaControls({ state, mode, listen: () => listen(), stop, skip, now: serverNow });
@@ -375,7 +387,7 @@ export function RadioProvider({ children }: { children: ReactNode }) {
 
   return (
     <Ctx.Provider
-      value={{ code, state, joinError, tune, leave, serverNow, mode, status, preferred, listen, stop, volume, setVolume, skip, react, reactions, chat, sendChat, setFilter, deleteRadio, leaveRadio, addTrack, removeTrack, account, setAccount }}
+      value={{ code, state, joinError, tune, leave, serverNow, mode, status, preferred, listen, stop, volume, setVolume, skip, react, reactions, chat, sendChat, setFilter, deleteRadio, leaveRadio, addTrack, removeTrack, moveTrack, shuffleQueue, account, setAccount }}
     >
       {children}
     </Ctx.Provider>

@@ -246,3 +246,35 @@ test('adicionar: link inválido ou música que não existe', async () => {
   assert.deepEqual(await radio.addTrack('ana', { text: 'não é link' }, async () => null), { error: 'invalid_link' });
   assert.deepEqual(await radio.addTrack('ana', { trackId: ID('sumiu') }, async () => null), { error: 'not_found' });
 });
+
+// ---------- ordem da fila ----------
+test('mover: a música vai para a posição nova e o resto anda junto', () => {
+  const { radio } = makeRadio([]);
+  const before = radio.queue.map((t) => t.id); // t2..t5
+  assert.deepEqual(radio.moveTrack(3, 0, before[3]), { ok: true });
+  assert.deepEqual(radio.queue.map((t) => t.id), [before[3], before[0], before[1], before[2]]);
+  assert.deepEqual(radio.moveTrack(0, 99, before[3]), { ok: true }); // fora da lista: vai para o fim
+  assert.equal(radio.queue.at(-1).id, before[3]);
+  // a fila mudou no meio (posição não bate com a música): não mexe
+  assert.deepEqual(radio.moveTrack(0, 2, before[3]), { error: 'stale' });
+  assert.deepEqual(radio.moveTrack(9, 0, before[0]), { error: 'stale' });
+});
+
+test('mover numa fila com a mesma música repetida: move a da posição pedida', () => {
+  const { radio } = makeRadio([]);
+  radio.queue = ['a', 'b', 'a', 'c'].map(track);
+  assert.deepEqual(radio.moveTrack(2, 0, 'a'), { ok: true });
+  assert.deepEqual(radio.queue.map((t) => t.id), ['a', 'a', 'b', 'c']);
+});
+
+test('embaralhar: mesma fila, outra ordem, e a atual continua tocando', () => {
+  const { radio } = makeRadio([]);
+  const playing = radio.current.id;
+  radio.queue = Array.from({ length: 15 }, (_, i) => track(`q${i}`));
+  const before = radio.queue.map((t) => t.id);
+  radio.shuffleQueue();
+  const after = radio.queue.map((t) => t.id);
+  assert.deepEqual([...after].sort(), [...before].sort());
+  assert.notDeepEqual(after, before); // 15 itens: chance de sair igual é desprezível
+  assert.equal(radio.current.id, playing);
+});
