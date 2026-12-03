@@ -17,6 +17,11 @@ export function Logo({ size = 28 }: { size?: number }) {
   );
 }
 
+/** Foto do Google vem recortada em quadrado ("=s96-c"): pede a foto inteira, sem recorte. */
+function fullPhoto(url: string) {
+  return url.includes('googleusercontent.com') ? url.replace(/=s\d+(-c)?$/, '=s128') : url;
+}
+
 export function Avatar({ user, size = 32, ring }: { user: Pick<User, 'name' | 'avatar'>; size?: number; ring?: boolean }) {
   const initials = user.name
     .split(/\s+/)
@@ -26,7 +31,7 @@ export function Avatar({ user, size = 32, ring }: { user: Pick<User, 'name' | 'a
     .toUpperCase();
   return (
     <span className={`avatar ${ring ? 'avatar--ring' : ''}`} style={{ width: size, height: size, fontSize: size * 0.38 }} title={user.name}>
-      {user.avatar ? <img src={user.avatar} alt="" loading="lazy" /> : initials}
+      {user.avatar ? <img src={fullPhoto(user.avatar)} alt="" loading="lazy" /> : initials}
     </span>
   );
 }
