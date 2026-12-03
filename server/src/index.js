@@ -42,7 +42,7 @@ if (fs.existsSync(webDist)) {
 initRadios(io);
 mountSocket(io);
 
-server.listen(config.port, () => {
+server.listen(config.port, config.host, () => {
   console.log(`[server] http://127.0.0.1:${config.port}  (store: ${store.name})`);
   bootAllRadios().catch((e) => console.error('[radio] boot falhou:', e));
 });
