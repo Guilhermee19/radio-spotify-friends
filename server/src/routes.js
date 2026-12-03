@@ -3,7 +3,7 @@ import express from 'express';
 import { requireAuth, publicUser, isGoogleId, createSpotifyLink, setOnLibrarySaved } from './auth.js';
 import { store } from './store/index.js';
 import { getAccessToken, getDevices, likedStatus, setLiked, isMissingScope } from './spotify.js';
-import { getRadio, findRadio, removeRadio } from './radio/manager.js';
+import { getRadio, findRadio, removeRadio, leaveRoom } from './radio/manager.js';
 import { extractTrackIds, resolveTracks } from './library.js';
 import { forgetLiked } from './radio/engine.js';
 
@@ -162,6 +162,14 @@ export function apiRouter() {
     removeRadio(room.code);
     await store.deleteRoom(room.id);
     res.json({ ok: true });
+  }));
+
+  // Sair da rádio. A última pessoa a sair apaga a rádio.
+  r.post('/rooms/:code/leave', wrap(async (req, res) => {
+    const room = await store.getRoomByCode(req.params.code);
+    if (!room) return res.status(404).json({ error: 'not_found' });
+    if (!(await store.listMemberIds(room.id)).includes(req.userId)) return res.status(400).json({ error: 'not_member' });
+    res.json(await leaveRoom(room, req.userId));
   }));
 
   r.post('/rooms/:code/join', wrap(async (req, res) => {

@@ -51,6 +51,14 @@ export const localStore = {
       persist();
     }
   },
+  async removeMember(roomId, userId) {
+    db.members = db.members.filter((m) => !(m.room_id === roomId && m.user_id === userId));
+    persist();
+  },
+  async setRoomOwner(roomId, userId) {
+    if (db.rooms[roomId]) db.rooms[roomId].owner_id = userId;
+    persist();
+  },
   async listMemberIds(roomId) {
     return db.members.filter((m) => m.room_id === roomId).map((m) => m.user_id);
   },

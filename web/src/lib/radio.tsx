@@ -46,6 +46,7 @@ type RadioCtx = {
   sendChat: (text: string) => Promise<boolean>;
   setFilter: (filter: MixFilter) => void;
   deleteRadio: (code: string) => Promise<void>;
+  leaveRadio: (code: string) => Promise<{ deleted: boolean }>;
   account: Account;
   setAccount: (a: Account) => void;
 };
@@ -282,27 +283,41 @@ export function RadioProvider({ children }: { children: ReactNode }) {
     setTimeout(leave, ROUTE_EXIT_MS);
   }, [navigate, leave]);
 
-  // Quem apaga já está saindo: o aviso do servidor é só para os outros ouvintes.
-  const deletingRef = useRef<string | null>(null);
+  // Quem apaga (ou sai por último) já está saindo: o aviso "rádio apagada" é só para os outros.
+  const exitingRef = useRef<string | null>(null);
 
-  const deleteRadio = useCallback(
-    async (target: string) => {
-      deletingRef.current = target;
+  const exitRadio = useCallback(
+    async <T,>(target: string, request: () => Promise<T>) => {
+      exitingRef.current = target;
+      let result: T;
       try {
-        await api(`/rooms/${target}`, { method: 'DELETE' });
+        result = await request();
       } catch (e) {
-        deletingRef.current = null;
+        exitingRef.current = null;
         throw e;
       }
       if (codeRef.current === target) goHomeAndLeave();
+      return result;
     },
     [goHomeAndLeave],
+  );
+
+  const deleteRadio = useCallback(
+    async (target: string) => {
+      await exitRadio(target, () => api(`/rooms/${target}`, { method: 'DELETE' }));
+    },
+    [exitRadio],
+  );
+
+  const leaveRadio = useCallback(
+    (target: string) => exitRadio(target, () => api<{ deleted: boolean }>(`/rooms/${target}/leave`, { method: 'POST' })),
+    [exitRadio],
   );
 
   // O dono apagou a rádio em que a pessoa está: volta para o início e sai dela.
   useEffect(() => {
     const onDeleted = ({ code: deleted }: { code: string }) => {
-      if (deleted !== codeRef.current || deleted === deletingRef.current) return;
+      if (deleted !== codeRef.current || deleted === exitingRef.current) return;
       goHomeAndLeave();
       toast('Esta rádio foi apagada por quem criou.', 'info');
     };
@@ -349,7 +364,7 @@ export function RadioProvider({ children }: { children: ReactNode }) {
 
   return (
     <Ctx.Provider
-      value={{ code, state, joinError, tune, leave, serverNow, mode, status, preferred, listen, stop, volume, setVolume, skip, react, reactions, chat, sendChat, setFilter, deleteRadio, account, setAccount }}
+      value={{ code, state, joinError, tune, leave, serverNow, mode, status, preferred, listen, stop, volume, setVolume, skip, react, reactions, chat, sendChat, setFilter, deleteRadio, leaveRadio, account, setAccount }}
     >
       {children}
     </Ctx.Provider>
