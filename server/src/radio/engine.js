@@ -12,6 +12,7 @@ const CHAT_KEPT = 50;
 const CHAT_MAX_CHARS = 300;
 const CHAT_COOLDOWN_MS = 700;
 const CHAT_PERSIST_DELAY_MS = 3000;
+const DEVICE_RETRY_DELAYS_MS = [500, 1000, 1500, 2000, 3000]; // ~8 s no total
 const likedCache = new Map(); // userId -> { tracks, fetchedAt }
 
 /** Descarta as curtidas em cache de alguém (ex.: salvou uma música agora). */
@@ -204,11 +205,28 @@ export class Radio {
   async syncListener(l) {
     if (l.mode === 'off' || !this.current) return;
     if (l.mode === 'browser' && !l.deviceId) return;
-    try {
-      await play(l.userId, { uri: this.current.uri, positionMs: this.positionMs(), deviceId: l.deviceId });
-      l.socket.emit('player:synced', { trackId: this.current.id });
-    } catch (e) {
-      l.socket.emit('player:error', { reason: e.reason || 'UNKNOWN', status: e.status, message: e.message });
+    const { mode, deviceId } = l;
+    const track = this.current;
+    // Outro play já assumiu (trocou de modo, de aparelho, de faixa ou saiu da rádio).
+    const stale = () =>
+      l.mode !== mode || l.deviceId !== deviceId || this.current !== track || this.listeners.get(l.socket.id) !== l;
+
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await play(l.userId, { uri: track.uri, positionMs: this.positionMs(), deviceId });
+        if (!stale()) l.socket.emit('player:synced', { trackId: track.id });
+        return;
+      } catch (e) {
+        if (stale()) return;
+        // O player do navegador acabou de nascer e o Spotify ainda não o conhece: espera e tenta de novo.
+        const deviceNotReady = mode === 'browser' && e.status === 404 && attempt < DEVICE_RETRY_DELAYS_MS.length;
+        if (!deviceNotReady) {
+          l.socket.emit('player:error', { reason: e.reason || 'UNKNOWN', status: e.status, message: e.message });
+          return;
+        }
+        await new Promise((r) => setTimeout(r, DEVICE_RETRY_DELAYS_MS[attempt]));
+        if (stale()) return;
+      }
     }
   }
 

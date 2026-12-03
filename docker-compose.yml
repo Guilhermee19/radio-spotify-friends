@@ -1,0 +1,40 @@
+# Produção numa VPS com Docker.
+#
+#   cp .env.production.example .env.production   # e preencha
+#   docker compose --profile caddy up -d --build  # app + HTTPS automático (portas 80/443)
+#
+# Se a VPS já tem um proxy (Nginx, Traefik, outro Caddy) nas portas 80/443,
+# suba só o app (sem --profile caddy) e aponte o proxy para 127.0.0.1:4000,
+# liberando WebSocket (Upgrade/Connection).
+
+services:
+  app:
+    build: .
+    container_name: radio-friends
+    restart: unless-stopped
+    init: true
+    env_file: .env.production
+    ports:
+      - "127.0.0.1:4000:4000"   # só a própria VPS acessa; o público entra pelo proxy
+    volumes:
+      - radio-data:/app/server/data   # JSON local, se não usar Supabase
+
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["caddy"]
+    restart: unless-stopped
+    depends_on: [app]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    env_file: .env.production   # usa DOMAIN
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  radio-data:
+  caddy-data:
+  caddy-config:

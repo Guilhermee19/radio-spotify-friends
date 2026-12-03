@@ -69,6 +69,9 @@ export function RadioProvider({ children }: { children: ReactNode }) {
 
   const offset = useRef(0);
   const player = useRef<SpotifyPlayer | null>(null);
+  // Aparelho do player do navegador, reaproveitado entre parar e ouvir de novo:
+  // recriar o player logo depois de desligar deixa o Spotify sem achar o aparelho novo (404).
+  const browserDevice = useRef<string | null>(null);
   const modeRef = useRef<{ mode: PlayMode; deviceId: string | null }>({ mode: 'off', deviceId: null });
   const codeRef = useRef<string | null>(null);
 
@@ -89,7 +92,8 @@ export function RadioProvider({ children }: { children: ReactNode }) {
       if (s.room.code === codeRef.current) setState(s);
     };
     const onSynced = () => setStatus('live');
-    const onError = (e: { reason: string }) => {
+    const onError = (e: { reason: string; status?: number; message?: string }) => {
+      console.warn('[player] o Spotify recusou o play:', JSON.stringify(e));
       setStatus('idle');
       toast(ERRORS[e.reason] || ERRORS.UNKNOWN, 'error');
     };
@@ -148,10 +152,16 @@ export function RadioProvider({ children }: { children: ReactNode }) {
   const disconnectBrowser = () => {
     player.current?.disconnect();
     player.current = null;
+    browserDevice.current = null;
   };
 
   const startBrowser = useCallback(async (): Promise<boolean> => {
     setStatus('connecting');
+    if (player.current && browserDevice.current) {
+      await player.current.activateElement().catch(() => {});
+      emitMode('browser', browserDevice.current);
+      return true;
+    }
     try {
       await loadSpotifySdk();
     } catch {
@@ -173,6 +183,10 @@ export function RadioProvider({ children }: { children: ReactNode }) {
         clearTimeout(timer);
         resolve(device_id);
       });
+      // O aparelho caiu (rede, aba suspensa): na próxima vez cria um player novo.
+      p.addListener('not_ready', () => {
+        if (player.current === p) browserDevice.current = null;
+      });
       p.addListener('initialization_error', () => resolve(null));
       p.addListener('account_error', () => {
         toast(ERRORS.PREMIUM_REQUIRED, 'error');
@@ -188,6 +202,7 @@ export function RadioProvider({ children }: { children: ReactNode }) {
       disconnectBrowser();
       return false;
     }
+    browserDevice.current = deviceId;
     emitMode('browser', deviceId);
     return true;
   }, [emitMode, toast, volume]);
@@ -207,12 +222,14 @@ export function RadioProvider({ children }: { children: ReactNode }) {
     [emitMode, preferred, startBrowser, toast],
   );
 
+  // Parar só pausa o player do navegador; ele continua conectado para voltar na hora.
   const stop = useCallback(() => {
-    disconnectBrowser();
+    player.current?.pause().catch(() => {});
     emitMode('off');
   }, [emitMode]);
 
   const leave = useCallback(() => {
+    disconnectBrowser();
     stop();
     socket.emit('radio:leave');
     codeRef.current = null;

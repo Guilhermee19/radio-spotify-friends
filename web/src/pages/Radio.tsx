@@ -126,9 +126,11 @@ function Station({ state, me }: { state: RadioState; me: User }) {
       <div className="station__body">
         <section className="now">
           <div className="now__art">
-            <Cover src={cur?.image} alt={cur?.album || ''} className="cover--xl" />
-            {cur?.image && <div className="now__glow" style={{ backgroundImage: `url(${cur.image})` }} />}
-            <FloatingReactions members={state.members} />
+            <div className="now__art-inner">
+              <Cover src={cur?.image} alt={cur?.album || ''} className="cover--xl" />
+              {cur?.image && <div className="now__glow" style={{ backgroundImage: `url(${cur.image})` }} />}
+              <FloatingReactions members={state.members} />
+            </div>
           </div>
 
           <AnimatePresence mode="wait">

@@ -4,6 +4,24 @@ Detalhes de produção, banco de dados, segurança e limites do Spotify. Para ro
 
 ---
 
+## Produção com Docker (VPS)
+
+O `Dockerfile` builda o front e o servidor numa imagem só. O `docker-compose.yml` sobe o app e, opcionalmente, um Caddy com HTTPS automático.
+
+```bash
+git clone https://github.com/Guilhermee19/radio-spotify-friends.git
+cd radio-spotify-friends
+cp .env.production.example .env.production   # preencha DOMAIN, APP_URL, Spotify e as chaves
+docker compose --profile caddy up -d --build  # app + Caddy nas portas 80/443
+```
+
+- Antes, aponte o domínio (registro A) para o IP da VPS e libere as portas 80 e 443 no firewall.
+- Se a VPS já tem um proxy nas portas 80/443, suba sem `--profile caddy` e aponte o proxy para `127.0.0.1:4000`, liberando WebSocket.
+- Sem Supabase, os dados ficam no volume `radio-data`, que sobrevive a rebuilds.
+- Atualizar: `git pull && docker compose --profile caddy up -d --build`. Logs: `docker compose logs -f app`.
+
+**Resultado esperado:** `https://SEU_DOMINIO/api/health` responde `{"ok":true,...}`.
+
 ## Produção (servidor próprio)
 
 Um processo Node serve tudo: API, socket e o front buildado. Web e app de PC usam a mesma URL.
